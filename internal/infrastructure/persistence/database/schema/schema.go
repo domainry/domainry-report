@@ -70,7 +70,7 @@ func reportSnapshotTable(renderer modulehost.Dialect) *ormschema.TableBuilder {
 		required("summary_json", ormschema.LongText()), required("watermark", ormschema.TextKey(255)),
 		required("source_versions_json", ormschema.LongText()), required("row_count", ormschema.BigInt()),
 		required("source_row_count", ormschema.BigInt()), required("started_at", ormschema.BigInt()),
-		ormschema.Column("refreshed_at", ormschema.BigInt()), required("error_code", ormschema.TextKey(255)),
+		ormschema.Column("refreshed_at", ormschema.BigInt()), ormschema.Column("terminal_at", ormschema.BigInt()), required("error_code", ormschema.TextKey(255)),
 		required("lease_owner", ormschema.TextKey(255)), ormschema.Column("lease_expires_at", ormschema.BigInt()),
 		required("fencing_token", ormschema.BigInt()),
 	).PrimaryKey("id").Unique("snapshot_id").Unique("workspace_id", "report_key", "access_scope_hash", "idempotency_key")

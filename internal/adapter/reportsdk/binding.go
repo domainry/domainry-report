@@ -7,23 +7,34 @@ import (
 
 	actioncontract "github.com/domainry/domainry-foundation/action"
 	"github.com/domainry/domainry-foundation/modulehttp"
+	monitoringmodulehost "github.com/domainry/domainry-monitoring-sdk/modulehost"
 	sdk "github.com/domainry/domainry-report-sdk"
 	"github.com/domainry/domainry-report-sdk/modulehost"
 	reportpersistence "github.com/domainry/domainry-report-sdk/persistence"
 	reportapplication "github.com/domainry/domainry-report/internal/application/report"
+	reportmonitoring "github.com/domainry/domainry-report/internal/monitoring"
 )
 
 type Binding struct {
-	service   reportapplication.Service
-	mu        sync.RWMutex
-	queries   sdk.Queries
-	snapshots sdk.SnapshotCommands
-	exports   sdk.Exports
-	adapters  []modulehttp.Adapter
+	service            reportapplication.Service
+	mu                 sync.RWMutex
+	queries            sdk.Queries
+	snapshots          sdk.SnapshotCommands
+	exports            sdk.Exports
+	adapters           []modulehttp.Adapter
+	monitoringProvider monitoringmodulehost.Provider
+	monitoringRuntime  *reportmonitoring.RuntimeState
 }
 
-func NewBinding(service reportapplication.Service) (*Binding, error) {
-	return &Binding{service: service}, nil
+func NewBinding(service reportapplication.Service, provider monitoringmodulehost.Provider, runtime *reportmonitoring.RuntimeState) (*Binding, error) {
+	return &Binding{service: service, monitoringProvider: provider, monitoringRuntime: runtime}, nil
+}
+
+func (b *Binding) MonitoringProvider() monitoringmodulehost.Provider {
+	if b == nil {
+		return nil
+	}
+	return b.monitoringProvider
 }
 
 func (*Binding) Descriptor() sdk.Descriptor {
@@ -52,7 +63,7 @@ func (b *Binding) BindApplicationHost(host modulehost.ApplicationHost) error {
 	definitions := storedDefinitionProvider{repository: b.service.Definitions()}
 	queries := reportapplication.NewQueryService(host, definitions, b.service.Snapshots())
 	snapshots := reportapplication.NewSnapshotService(queries, b.service.Snapshots(), host.ReportSnapshotTerminals(), host.ReportClock())
-	exports := reportapplication.NewExportService(queries, definitions, host.ReportExportAuthorization(), host.ReportExports())
+	exports := reportapplication.NewExportService(queries, definitions, host.ReportExportAuthorization(), reportmonitoring.WrapExportGateway(host.ReportExports(), b.monitoringRuntime))
 	adapter, err := newReportHTTPAdapter(b)
 	if err != nil {
 		return fmt.Errorf("build Report HTTP adapter: %w", err)
@@ -93,3 +104,6 @@ var _ sdk.ApplicationHostBinder = (*Binding)(nil)
 var _ sdk.ApplicationBinding = (*Binding)(nil)
 var _ reportpersistence.Binding = (*Binding)(nil)
 var _ actioncontract.Provider = (*Binding)(nil)
+var _ interface {
+	MonitoringProvider() monitoringmodulehost.Provider
+} = (*Binding)(nil)

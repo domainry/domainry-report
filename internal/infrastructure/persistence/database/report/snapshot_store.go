@@ -47,7 +47,7 @@ func (s *ReportSnapshotStore) Claim(ctx context.Context, request reportpersisten
 			return reportSnapshotClaim(current, reportpersistence.SnapshotClaimRunning), nil
 		}
 		claimable := query.Or(query.Equal("status", "failed"), query.And(query.Equal("status", "refreshing"), query.LessThanOrEqual("lease_expires_at", startedAt)))
-		queryValue, args, buildErr := query.NewWorkspaceUpdateBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.WorkspaceID).Set("status", "refreshing").Set("started_at", startedAt).Set("error_code", "").Set("lease_owner", request.LeaseOwner).Set("lease_expires_at", leaseExpiresAt).SetExpression("fencing_token", query.Add(query.Column("fencing_token"), query.Value(1))).Where(query.And(query.Equal("id", current.ID), claimable)).Build()
+		queryValue, args, buildErr := query.NewWorkspaceUpdateBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.WorkspaceID).Set("status", "refreshing").Set("started_at", startedAt).Set("terminal_at", nil).Set("error_code", "").Set("lease_owner", request.LeaseOwner).Set("lease_expires_at", leaseExpiresAt).SetExpression("fencing_token", query.Add(query.Column("fencing_token"), query.Value(1))).Where(query.And(query.Equal("id", current.ID), claimable)).Build()
 		if buildErr != nil {
 			return reportpersistence.SnapshotClaim{}, buildErr
 		}
@@ -81,7 +81,7 @@ func (s *ReportSnapshotStore) Claim(ctx context.Context, request reportpersisten
 	if idErr != nil {
 		return reportpersistence.SnapshotClaim{}, idErr
 	}
-	queryValue, args, buildErr := query.NewWorkspaceInsertBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.WorkspaceID).Columns("snapshot_id", "report_key", "access_scope_hash", "idempotency_key", "status", "summary_json", "watermark", "source_versions_json", "row_count", "source_row_count", "started_at", "refreshed_at", "error_code", "lease_owner", "lease_expires_at", "fencing_token").Values(snapshotID, request.ReportKey, request.AccessScopeHash, request.IdempotencyKey, "refreshing", "{}", "", "{}", 0, 0, startedAt, nil, "", request.LeaseOwner, leaseExpiresAt, 1).Build()
+	queryValue, args, buildErr := query.NewWorkspaceInsertBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.WorkspaceID).Columns("snapshot_id", "report_key", "access_scope_hash", "idempotency_key", "status", "summary_json", "watermark", "source_versions_json", "row_count", "source_row_count", "started_at", "refreshed_at", "terminal_at", "error_code", "lease_owner", "lease_expires_at", "fencing_token").Values(snapshotID, request.ReportKey, request.AccessScopeHash, request.IdempotencyKey, "refreshing", "{}", "", "{}", 0, 0, startedAt, nil, nil, "", request.LeaseOwner, leaseExpiresAt, 1).Build()
 	if buildErr != nil {
 		return reportpersistence.SnapshotClaim{}, buildErr
 	}
@@ -131,7 +131,7 @@ func (s *ReportSnapshotStore) Complete(ctx context.Context, request reportpersis
 	if err != nil {
 		return err
 	}
-	queryValue, args, buildErr := builder.Set("status", "succeeded").Set("summary_json", string(summaryJSON)).Set("watermark", request.Snapshot.Watermark).Set("source_versions_json", string(versionsJSON)).Set("row_count", counts.RowCount).Set("source_row_count", counts.SourceRowCount).Set("refreshed_at", refreshedAt).Set("error_code", "").Set("lease_owner", "").Set("lease_expires_at", nil).Where(reportSnapshotFencePredicate(request.Snapshot.ID, request.ExpectedStatus, request.LeaseOwner, request.FencingToken)).Build()
+	queryValue, args, buildErr := builder.Set("status", "succeeded").Set("summary_json", string(summaryJSON)).Set("watermark", request.Snapshot.Watermark).Set("source_versions_json", string(versionsJSON)).Set("row_count", counts.RowCount).Set("source_row_count", counts.SourceRowCount).Set("refreshed_at", refreshedAt).Set("terminal_at", refreshedAt).Set("error_code", "").Set("lease_owner", "").Set("lease_expires_at", nil).Where(reportSnapshotFencePredicate(request.Snapshot.ID, request.ExpectedStatus, request.LeaseOwner, request.FencingToken)).Build()
 	if buildErr != nil {
 		return buildErr
 	}
@@ -146,7 +146,7 @@ func (s *ReportSnapshotStore) Fail(ctx context.Context, request reportpersistenc
 	if strings.TrimSpace(request.WorkspaceID) == "" {
 		return fmt.Errorf("report snapshot workspace is required")
 	}
-	queryValue, args, buildErr := query.NewWorkspaceUpdateBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.WorkspaceID).Set("status", "failed").Set("error_code", request.ErrorCode).Set("lease_owner", "").Set("lease_expires_at", nil).Where(reportSnapshotFencePredicate(request.ID, request.ExpectedStatus, request.LeaseOwner, request.FencingToken)).Build()
+	queryValue, args, buildErr := query.NewWorkspaceUpdateBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.WorkspaceID).Set("status", "failed").Set("terminal_at", time.Now().UTC().UnixMilli()).Set("error_code", request.ErrorCode).Set("lease_owner", "").Set("lease_expires_at", nil).Where(reportSnapshotFencePredicate(request.ID, request.ExpectedStatus, request.LeaseOwner, request.FencingToken)).Build()
 	if buildErr != nil {
 		return buildErr
 	}

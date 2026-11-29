@@ -3,6 +3,7 @@ package module
 import (
 	"context"
 	"fmt"
+	"time"
 
 	shareddefinition "github.com/domainry/domainry-foundation/definition"
 	"github.com/domainry/domainry-foundation/schemaownership"
@@ -13,6 +14,8 @@ import (
 	reportapplication "github.com/domainry/domainry-report/internal/application/report"
 	reportmigration "github.com/domainry/domainry-report/internal/infrastructure/persistence/database/migration"
 	reportpersistence "github.com/domainry/domainry-report/internal/infrastructure/persistence/database/report"
+	reportmonitoring "github.com/domainry/domainry-report/internal/monitoring"
+	"github.com/domainry/domainry-report/internal/monitoringmodel"
 )
 
 type Factory struct{}
@@ -42,8 +45,16 @@ func (*Factory) Open(ctx context.Context, application reportsdk.ApplicationRef, 
 		return nil, fmt.Errorf("open Report Definition persistence: %w", err)
 	}
 	definitions := metadatasdk.AdaptDefinitionStore(definitionKernel)
+	snapshots := reportpersistence.NewReportSnapshotStore(host)
+	monitoringRuntime := reportmonitoring.NewRuntimeState()
+	monitoringProvider, err := reportmonitoring.NewProvider(reportmonitoring.Sources{Persistence: snapshots, Runtime: func() monitoringmodel.RuntimeSnapshot {
+		return monitoringRuntime.Snapshot(time.Now().UTC())
+	}})
+	if err != nil {
+		return nil, err
+	}
 	return reportadapter.NewBinding(reportapplication.NewService(
 		reportpersistence.NewDefinitionStore(host, definitions),
-		reportpersistence.NewReportSnapshotStore(host),
-	))
+		snapshots,
+	), monitoringProvider, monitoringRuntime)
 }

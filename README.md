@@ -38,6 +38,32 @@ orchestration. This repository does not currently expose a standalone SaaS
 server, so adding empty `cmd`, `assembly/saas`, or dialect directories would
 imply a deployment mode that is not implemented.
 
+## Monitoring ownership
+
+The embedded binding exposes a typed Monitoring v2 Provider to Runtime. Report
+publishes only facts it owns:
+
+- `report.snapshot_concurrency`: current non-expired `refreshing` snapshot
+  leases. The current code has no shared refresh admission limit, so the
+  Provider does not invent a configured limit from HTTP concurrency or lease
+  duration.
+- `report.snapshot_recovery`: failed snapshots plus expired refresh leases,
+  including oldest age and five-minute arrival/completion rates.
+- `report.snapshot_completion`: five-minute succeeded/failed terminal outcome
+  SLO input. `_report_snapshots.terminal_at` is the authoritative terminal
+  timestamp for both outcomes.
+- `report.data_exchange` and `report.export_submission`: actual calls across
+  the Report `ExportGateway`, with a bounded five-minute error and latency
+  window.
+
+Export jobs, export execution concurrency, durable chunk bytes, completed
+artifacts, and final export completion remain exclusively owned by Data
+Exchange and are visible through `data_exchange.job`,
+`data_exchange.execution_concurrency`, `data_exchange.artifact_storage`, and
+`data_exchange.job_completion`. Report deliberately does not duplicate those
+signals under `report.*`: doing so would create two owners and contradictory
+capacity/queue alerts for the same durable work.
+
 ## Verification
 
 ```sh
