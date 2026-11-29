@@ -30,7 +30,7 @@ func NewSnapshotService(queries *QueryService, store reportpersistence.SnapshotR
 	return &SnapshotService{queries: queries, store: store, terminals: terminals, clock: clock}
 }
 
-func (s *SnapshotService) Refresh(ctx context.Context, request reportmodel.ReportSnapshotRefreshRequest, authority reportmodel.ReportAuthority) (reportmodel.ReportSnapshot, error) {
+func (s *SnapshotService) Refresh(ctx context.Context, request reportmodel.ReportSnapshotRefreshRequest, authority reportmodel.ReportAuthority) (result reportmodel.ReportSnapshot, err error) {
 	if s == nil || s.queries == nil || s.store == nil || s.terminals == nil {
 		return reportmodel.ReportSnapshot{}, reportError(reportErrorInternal, "backend.report.snapshot_unavailable", nil)
 	}
@@ -45,6 +45,9 @@ func (s *SnapshotService) Refresh(ctx context.Context, request reportmodel.Repor
 	if idempotencyKey == "" {
 		return reportmodel.ReportSnapshot{}, reportError(reportErrorBadRequest, "backend.idempotency.key_required", nil)
 	}
+	ctx, span := startReportSnapshotTrace(ctx)
+	var traceClaim reportpersistence.SnapshotClaim
+	defer func() { finishReportSnapshotTrace(span, traceClaim, err) }()
 	executionReport := reportForDataPermissions(report, reportDataPermissionKeys(report))
 	accessScopeHash := reportSnapshotAccessScopeHash(subject, executionReport.RequiredPermissions)
 	leaseOwner, err := newSnapshotLeaseOwner()
@@ -60,6 +63,8 @@ func (s *SnapshotService) Refresh(ctx context.Context, request reportmodel.Repor
 	if err != nil {
 		return reportmodel.ReportSnapshot{}, reportError(reportErrorInternal, "backend.report.snapshot_begin_failed", err)
 	}
+	traceClaim = claim
+	ctx = bindReportSnapshotTrace(ctx, span, claim)
 	if !claim.Acquired() {
 		return snapshotModel(claim.Snapshot)
 	}

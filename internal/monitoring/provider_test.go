@@ -2,6 +2,9 @@ package monitoring
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -15,6 +18,27 @@ type persistenceSourceStub struct {
 
 func (source persistenceSourceStub) ReportMonitoringSnapshot(context.Context, time.Time) (monitoringmodel.PersistenceSnapshot, error) {
 	return source.snapshot, nil
+}
+
+type traceDetailPersistenceSourceStub struct {
+	persistenceSourceStub
+	request   monitoringcontract.TraceDetailRequest
+	principal monitoringcontract.TraceDetailPrincipal
+}
+
+func (source *traceDetailPersistenceSourceStub) ReportTraceDetail(_ context.Context, request monitoringcontract.TraceDetailRequest, principal monitoringcontract.TraceDetailPrincipal) (monitoringcontract.TraceDetail, error) {
+	source.request, source.principal = request, principal
+	content := json.RawMessage(`{"status":"succeeded"}`)
+	digest := sha256.Sum256(content)
+	return monitoringcontract.TraceDetail{
+		ContractVersion: monitoringcontract.TraceDetailContractVersion,
+		Owner:           request.Owner, OwnerExecutionID: request.OwnerExecutionID, ContentReference: request.ContentReference,
+		SpanKind: request.SpanKind, Title: "Report snapshot refresh", Redacted: true, RetrievedAt: time.Now().UTC(),
+		Sections: []monitoringcontract.TraceDetailSection{{
+			Key: "state", Label: "State", MediaType: monitoringcontract.TraceDetailMediaTypeJSON, Content: content,
+			PayloadSHA256: hex.EncodeToString(digest[:]), OriginalBytes: int64(len(content)),
+		}},
+	}, nil
 }
 
 func TestProviderPublishesOnlyReportOwnedSnapshotFactsAndExportBoundary(t *testing.T) {
@@ -72,6 +96,31 @@ func TestProviderMarksUnboundExportGatewayNotConfigured(t *testing.T) {
 	}
 	if observation.Dependencies[0].State != monitoringcontract.DependencyNotConfigured || observation.SLOInputs[0].Meta.Availability != monitoringcontract.AvailabilityNotConfigured {
 		t.Fatalf("observation=%+v", observation)
+	}
+}
+
+func TestProviderRoutesTraceDetailOnlyToReportSource(t *testing.T) {
+	source := &traceDetailPersistenceSourceStub{}
+	provider, err := NewProvider(Sources{Persistence: source})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := monitoringcontract.TraceDetailRequest{
+		ContractVersion: monitoringcontract.TraceDetailContractVersion, Owner: ownerReport, OwnerExecutionID: "rptsnap-1",
+		ContentReference: "snapshot:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		SpanKind:         "report", OperationKey: "report.snapshot.refresh",
+	}
+	principal := monitoringcontract.TraceDetailPrincipal{WorkspaceID: "workspace-a", SubjectID: "operator", RequestID: "0123456789abcdef0123456789abcdef"}
+	detail, err := provider.ResolveTraceDetail(t.Context(), request, principal)
+	if err != nil || detail.OwnerExecutionID != request.OwnerExecutionID {
+		t.Fatalf("detail=%+v err=%v", detail, err)
+	}
+	if source.request != request || source.principal != principal {
+		t.Fatalf("source request=%+v principal=%+v", source.request, source.principal)
+	}
+	request.Owner = "data_exchange"
+	if _, err = provider.ResolveTraceDetail(t.Context(), request, principal); monitoringcontract.TraceDetailErrorCodeOf(err) != monitoringcontract.TraceDetailErrorInvalid {
+		t.Fatalf("foreign owner err=%v", err)
 	}
 }
 

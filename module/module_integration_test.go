@@ -20,6 +20,7 @@ import (
 	"github.com/domainry/domainry-foundation/entityid"
 	"github.com/domainry/domainry-foundation/schemaownership"
 	identitysdk "github.com/domainry/domainry-identity-sdk"
+	monitoringmodulehost "github.com/domainry/domainry-monitoring-sdk/modulehost"
 	notificationmodel "github.com/domainry/domainry-notification-sdk/contract"
 	ormdialect "github.com/domainry/domainry-orm/dialect"
 	ormmigration "github.com/domainry/domainry-orm/migration"
@@ -667,6 +668,15 @@ func TestPublicModuleFacadeRunsRealHostDatabaseReportLifecycle(t *testing.T) {
 	application, ok := binding.(reportsdk.ApplicationBinding)
 	if !ok || application.Queries() == nil || application.Exports() == nil || application.SnapshotCommands() == nil {
 		t.Fatal("public Report binding did not expose assembled application services")
+	}
+	monitoringBinding, ok := binding.(interface {
+		MonitoringProvider() monitoringmodulehost.Provider
+	})
+	if !ok || monitoringBinding.MonitoringProvider() == nil {
+		t.Fatal("public Report binding does not expose its Monitoring provider")
+	}
+	if _, ok := monitoringBinding.MonitoringProvider().(monitoringmodulehost.TraceDetailResolver); !ok {
+		t.Fatal("Report Monitoring provider does not expose Owner trace details")
 	}
 
 	t.Run("host registrar and sole migration ledger", func(t *testing.T) {
