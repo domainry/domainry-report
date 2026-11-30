@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	identitysdk "github.com/domainry/domainry-identity-sdk"
 	monitoringcontract "github.com/domainry/domainry-monitoring-sdk/contract"
 	"github.com/domainry/domainry-report/internal/monitoringmodel"
 )
@@ -121,6 +122,24 @@ func TestProviderRoutesTraceDetailOnlyToReportSource(t *testing.T) {
 	request.Owner = "data_exchange"
 	if _, err = provider.ResolveTraceDetail(t.Context(), request, principal); monitoringcontract.TraceDetailErrorCodeOf(err) != monitoringcontract.TraceDetailErrorInvalid {
 		t.Fatalf("foreign owner err=%v", err)
+	}
+}
+
+func TestProviderVerifiesCommittedSnapshotAndRecoveryQueue(t *testing.T) {
+	now := time.Date(2026, time.November, 30, 11, 0, 0, 0, time.UTC)
+	provider, err := NewProvider(Sources{Persistence: persistenceSourceStub{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider.now = func() time.Time { return now }
+	principal := monitoringcontract.ControlPrincipal{WorkspaceID: "workspace-a", SubjectID: "operator", AuthorizationRevision: "revision-1", RequestID: "request-1"}
+	ctx := identitysdk.WithRequestIdentity(t.Context(), identitysdk.RequestIdentity{Principal: identitysdk.Principal{Known: true, WorkspaceID: principal.WorkspaceID, UserID: principal.SubjectID, AuthorizationRevision: principal.AuthorizationRevision}})
+	request := monitoringcontract.ControlRequest{ContractVersion: monitoringcontract.ControlContractVersion, Owner: ownerReport, Control: ControlRetrySnapshot, ResourceType: "report", ResourceID: "sales", Reason: "Recover failed snapshot"}
+	revision := int64(3)
+	receipt := monitoringcontract.ControlReceipt{ContractVersion: monitoringcontract.ControlContractVersion, Owner: request.Owner, Control: request.Control, ResourceType: request.ResourceType, ResourceID: request.ResourceID, OperationID: "operation-1", Outcome: "succeeded", ResourceState: "succeeded", Revision: &revision, ExecutedAt: now.Add(-time.Second)}
+	verification, err := provider.VerifyControl(ctx, request, principal, "control-1", receipt)
+	if err != nil || verification.Status != monitoringcontract.ControlVerificationVerified || verification.QueueKey != queueSnapshotRecovery || verification.QueueState != monitoringcontract.ControlQueueConverged || verification.ResourceState != "succeeded" || verification.ObservedAt != now {
+		t.Fatalf("verification=%+v err=%v", verification, err)
 	}
 }
 

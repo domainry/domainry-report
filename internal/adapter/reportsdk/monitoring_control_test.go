@@ -45,7 +45,7 @@ func TestMonitoringControlUsesAuthenticatedReportApplicationService(t *testing.T
 	if commands.calls != 1 || commands.request.ReportKey != "sales-summary" || commands.request.IdempotencyKey != "control-1" || commands.authority.AccessToken != "browser-token" || commands.authority.RequestID != "request-1" {
 		t.Fatalf("commands=%+v", commands)
 	}
-	if receipt.OperationID == "" || receipt.ResourceState != "succeeded" || receipt.Revision == nil || *receipt.Revision != 2 || receipt.ValidateFor(request) != nil {
+	if receipt.OperationID == "" || receipt.ResourceState != "succeeded" || receipt.Revision == nil || *receipt.Revision != 2 || receipt.ValidateExecutionFor(request) != nil {
 		t.Fatalf("receipt=%+v", receipt)
 	}
 

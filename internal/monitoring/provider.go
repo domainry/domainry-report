@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
+	identitysdk "github.com/domainry/domainry-identity-sdk"
 	monitoringcontract "github.com/domainry/domainry-monitoring-sdk/contract"
 	monitoringmodulehost "github.com/domainry/domainry-monitoring-sdk/modulehost"
 	"github.com/domainry/domainry-report/internal/monitoringmodel"
@@ -76,6 +78,46 @@ func (provider *Provider) ResolveTraceDetail(ctx context.Context, request monito
 	}
 	return detail, nil
 }
+
+// VerifyControl uses the immutable terminal snapshot receipt committed by the
+// Report application service. A succeeded snapshot cannot re-enter Report's
+// failed/expired recovery queue, so no second central state store is needed.
+func (provider *Provider) VerifyControl(ctx context.Context, request monitoringcontract.ControlRequest, principal monitoringcontract.ControlPrincipal, idempotencyKey string, receipt monitoringcontract.ControlReceipt) (monitoringcontract.ControlVerification, error) {
+	if provider == nil || provider.now == nil {
+		return monitoringcontract.ControlVerification{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorUnavailable, nil)
+	}
+	if err := request.Validate(); err != nil || request.Owner != ownerReport || request.Control != ControlRetrySnapshot || request.ResourceType != "report" {
+		return monitoringcontract.ControlVerification{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorInvalid, err)
+	}
+	if err := principal.Validate(); err != nil {
+		return monitoringcontract.ControlVerification{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorDenied, err)
+	}
+	if err := monitoringcontract.ValidateControlIdempotencyKey(idempotencyKey); err != nil {
+		return monitoringcontract.ControlVerification{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorInvalid, err)
+	}
+	if err := receipt.ValidateExecutionFor(request); err != nil {
+		return monitoringcontract.ControlVerification{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorUnavailable, err)
+	}
+	identity, ok := identitysdk.RequestIdentityFromContext(ctx)
+	if !ok || !identity.Principal.Known || strings.TrimSpace(identity.Principal.WorkspaceID) != principal.WorkspaceID || strings.TrimSpace(identity.Principal.UserID) != principal.SubjectID ||
+		(principal.AuthorizationRevision != "" && strings.TrimSpace(identity.Principal.AuthorizationRevision) != principal.AuthorizationRevision) {
+		return monitoringcontract.ControlVerification{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorDenied, nil)
+	}
+	status, queueState := monitoringcontract.ControlVerificationVerified, monitoringcontract.ControlQueueConverged
+	if strings.TrimSpace(receipt.ResourceState) != "succeeded" {
+		status, queueState = monitoringcontract.ControlVerificationFailed, monitoringcontract.ControlQueueNotConverging
+	}
+	verification := monitoringcontract.ControlVerification{
+		Status: status, ResourceState: strings.TrimSpace(receipt.ResourceState), Revision: receipt.Revision,
+		QueueKey: queueSnapshotRecovery, QueueState: queueState, ObservedAt: provider.now().UTC(),
+	}
+	if err := verification.Validate(); err != nil {
+		return monitoringcontract.ControlVerification{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorUnavailable, err)
+	}
+	return verification, nil
+}
+
+var _ monitoringmodulehost.ControlVerifier = (*Provider)(nil)
 
 func (provider *Provider) Observe(ctx context.Context) (monitoringcontract.OwnerObservation, error) {
 	observedAt := provider.now().UTC()

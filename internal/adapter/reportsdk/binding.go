@@ -90,7 +90,7 @@ func (b *Binding) ExecuteControl(ctx context.Context, request monitoringcontract
 		revision := snapshot.FencingToken
 		receipt.Revision = &revision
 	}
-	if err := receipt.ValidateFor(request); err != nil {
+	if err := receipt.ValidateExecutionFor(request); err != nil {
 		return monitoringcontract.ControlReceipt{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorUnavailable, err)
 	}
 	return receipt, nil
