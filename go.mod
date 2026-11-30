@@ -3,7 +3,7 @@ module github.com/domainry/domainry-report
 go 1.26.0
 
 require (
-	github.com/domainry/domainry-foundation v0.2.32
+	github.com/domainry/domainry-foundation v0.2.37
 	github.com/domainry/domainry-identity-sdk v0.1.46
 	github.com/domainry/domainry-metadata-sdk v0.1.21
 	github.com/domainry/domainry-monitoring-sdk v0.2.3
