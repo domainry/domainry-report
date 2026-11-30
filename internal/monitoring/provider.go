@@ -18,7 +18,7 @@ const (
 	dependencyDataExchange            = "report.data_exchange"
 	sloExportSubmission               = "report.export_submission"
 	sloSnapshotCompletion             = "report.snapshot_completion"
-	controlRetrySnapshot              = "report.retry"
+	ControlRetrySnapshot              = "report.retry"
 	freshnessSeconds            int64 = 30
 )
 
@@ -49,7 +49,7 @@ func NewProvider(sources Sources) (*Provider, error) {
 		Owner: ownerReport, Module: ownerReport, Service: "domainry-report", Topology: "module", FreshnessSeconds: freshnessSeconds,
 		CapacityKeys: []string{capacitySnapshotConcurrency}, QueueKeys: []string{queueSnapshotRecovery},
 		DependencyKeys: []string{dependencyDataExchange}, SLOKeys: []string{sloExportSubmission, sloSnapshotCompletion},
-		ControlKeys: []string{controlRetrySnapshot},
+		ControlKeys: []string{ControlRetrySnapshot},
 	})
 	return &Provider{sources: sources, descriptor: descriptor, now: func() time.Time { return time.Now().UTC() }}, nil
 }
@@ -94,7 +94,7 @@ func (provider *Provider) Observe(ctx context.Context) (monitoringcontract.Owner
 		Queues:       []monitoringcontract.QueueObservation{snapshotRecoveryQueue(persistence, observedAt)},
 		Dependencies: []monitoringcontract.DependencyObservation{dataExchangeDependency(runtime, observedAt)},
 		SLOInputs:    []monitoringcontract.SLOInput{exportSubmissionSLO(runtime, observedAt), snapshotCompletionSLO(persistence, observedAt)},
-		Controls:     []monitoringcontract.ControlDescriptor{{Key: controlRetrySnapshot, Label: "Retry failed Report snapshot", Effect: "write", Risk: "medium", Permission: "report.snapshots.refresh"}},
+		Controls:     []monitoringcontract.ControlDescriptor{{Key: ControlRetrySnapshot, Label: "Retry failed Report snapshot", Effect: "write", Risk: "medium", Permission: "report.snapshots.refresh"}},
 	}
 	observation.Status = reportStatus(observation)
 	return observation.Normalize(), nil

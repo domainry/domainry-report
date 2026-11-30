@@ -12,6 +12,8 @@ github.com/domainry/domainry-metadata-sdk v0.1.21 h1:vFbN7rNVpcMYA15+Tm1G3pe2Z7t
 github.com/domainry/domainry-metadata-sdk v0.1.21/go.mod h1:d73ZXfd5lA3lOPM/wtsbsb9d/msvDSYbBGE0Pb4PRcw=
 github.com/domainry/domainry-monitoring-sdk v0.2.3 h1:aco6XGQm4K7LLCDBcL8IcTp+7k6KPkwotEtkRNgcR1U=
 github.com/domainry/domainry-monitoring-sdk v0.2.3/go.mod h1:3QUGVvzySu2DJ5Gs0/l5WvBCx6wZ9dBcEOJu1OeP0jk=
+github.com/domainry/domainry-monitoring-sdk v0.2.7 h1:am/OfhRz4oKh/rWHGboR/cElNGtSGuCtIkDdGjgiEj0=
+github.com/domainry/domainry-monitoring-sdk v0.2.7/go.mod h1:3QUGVvzySu2DJ5Gs0/l5WvBCx6wZ9dBcEOJu1OeP0jk=
 github.com/domainry/domainry-notification-sdk v0.1.27 h1:lHET+28l9HBAD/HZxdHjNEzcIyUefUQ/EdHCcaVNlfY=
 github.com/domainry/domainry-notification-sdk v0.1.27/go.mod h1:lMGqlir3tSYGG2MFR7tUx6c7HIyIo8QhMQBa6Q2TJMk=
 github.com/domainry/domainry-orm v0.1.34 h1:uCF3QlJBJgG7n6J1Q2xS8XD9+645rW88iv9a0WlQXsI=

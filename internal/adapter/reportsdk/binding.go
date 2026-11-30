@@ -2,13 +2,21 @@ package reportsdk
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"strings"
 	"sync"
+	"time"
 
 	actioncontract "github.com/domainry/domainry-foundation/action"
 	"github.com/domainry/domainry-foundation/modulehttp"
+	identitysdk "github.com/domainry/domainry-identity-sdk"
+	monitoringcontract "github.com/domainry/domainry-monitoring-sdk/contract"
 	monitoringmodulehost "github.com/domainry/domainry-monitoring-sdk/modulehost"
 	sdk "github.com/domainry/domainry-report-sdk"
+	reportmodel "github.com/domainry/domainry-report-sdk/model"
 	"github.com/domainry/domainry-report-sdk/modulehost"
 	reportpersistence "github.com/domainry/domainry-report-sdk/persistence"
 	reportapplication "github.com/domainry/domainry-report/internal/application/report"
@@ -35,6 +43,76 @@ func (b *Binding) MonitoringProvider() monitoringmodulehost.Provider {
 		return nil
 	}
 	return b.monitoringProvider
+}
+
+func (b *Binding) MonitoringControlExecutor() monitoringmodulehost.ControlExecutor {
+	if b == nil {
+		return nil
+	}
+	return b
+}
+
+func (b *Binding) ExecuteControl(ctx context.Context, request monitoringcontract.ControlRequest, principal monitoringcontract.ControlPrincipal, idempotencyKey string) (monitoringcontract.ControlReceipt, error) {
+	if err := request.Validate(); err != nil || request.Owner != "report" || request.Control != reportmonitoring.ControlRetrySnapshot || request.ResourceType != "report" || request.ResourceID == "" || request.ExpectedRevision != nil {
+		return monitoringcontract.ControlReceipt{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorInvalid, err)
+	}
+	if err := principal.Validate(); err != nil {
+		return monitoringcontract.ControlReceipt{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorDenied, err)
+	}
+	if err := monitoringcontract.ValidateControlIdempotencyKey(idempotencyKey); err != nil {
+		return monitoringcontract.ControlReceipt{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorInvalid, err)
+	}
+	identity, ok := identitysdk.RequestIdentityFromContext(ctx)
+	if !ok || strings.TrimSpace(identity.AccessToken) == "" || !identity.Principal.Known ||
+		strings.TrimSpace(identity.Principal.WorkspaceID) != principal.WorkspaceID || strings.TrimSpace(identity.Principal.UserID) != principal.SubjectID ||
+		(principal.AuthorizationRevision != "" && strings.TrimSpace(identity.Principal.AuthorizationRevision) != principal.AuthorizationRevision) {
+		return monitoringcontract.ControlReceipt{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorDenied, nil)
+	}
+	commands := b.SnapshotCommands()
+	if commands == nil {
+		return monitoringcontract.ControlReceipt{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorUnavailable, nil)
+	}
+	snapshot, err := commands.Refresh(ctx, reportmodel.ReportSnapshotRefreshRequest{ReportKey: request.ResourceID, IdempotencyKey: idempotencyKey}, reportmodel.ReportAuthority{AccessToken: identity.AccessToken, RequestID: principal.RequestID})
+	if err != nil {
+		return monitoringcontract.ControlReceipt{}, reportControlError(err)
+	}
+	executedAt := time.Now().UTC()
+	if parsed, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(snapshot.RefreshedAt)); parseErr == nil {
+		executedAt = parsed.UTC()
+	}
+	digest := sha256.Sum256([]byte(principal.WorkspaceID + "\x00" + request.ResourceID + "\x00" + idempotencyKey))
+	receipt := monitoringcontract.ControlReceipt{
+		ContractVersion: monitoringcontract.ControlContractVersion, Owner: request.Owner, Control: request.Control,
+		ResourceType: request.ResourceType, ResourceID: request.ResourceID, OperationID: "report-snapshot-" + hex.EncodeToString(digest[:]),
+		Outcome: "succeeded", ResourceState: strings.TrimSpace(snapshot.Status), ExecutedAt: executedAt,
+	}
+	if snapshot.FencingToken >= 0 {
+		revision := snapshot.FencingToken
+		receipt.Revision = &revision
+	}
+	if err := receipt.ValidateFor(request); err != nil {
+		return monitoringcontract.ControlReceipt{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorUnavailable, err)
+	}
+	return receipt, nil
+}
+
+func reportControlError(err error) error {
+	var failure *sdk.Error
+	if !errors.As(err, &failure) {
+		return monitoringcontract.NewControlError(monitoringcontract.ControlErrorUnavailable, err)
+	}
+	switch failure.Class {
+	case sdk.ErrorClassBadRequest:
+		return monitoringcontract.NewControlError(monitoringcontract.ControlErrorInvalid, err)
+	case sdk.ErrorClassForbidden:
+		return monitoringcontract.NewControlError(monitoringcontract.ControlErrorDenied, err)
+	case sdk.ErrorClassNotFound:
+		return monitoringcontract.NewControlError(monitoringcontract.ControlErrorNotFound, err)
+	case sdk.ErrorClassConflict:
+		return monitoringcontract.NewControlError(monitoringcontract.ControlErrorConflict, err)
+	default:
+		return monitoringcontract.NewControlError(monitoringcontract.ControlErrorUnavailable, err)
+	}
 }
 
 func (*Binding) Descriptor() sdk.Descriptor {
@@ -106,4 +184,7 @@ var _ reportpersistence.Binding = (*Binding)(nil)
 var _ actioncontract.Provider = (*Binding)(nil)
 var _ interface {
 	MonitoringProvider() monitoringmodulehost.Provider
+	MonitoringControlExecutor() monitoringmodulehost.ControlExecutor
 } = (*Binding)(nil)
+
+var _ monitoringmodulehost.ControlExecutor = (*Binding)(nil)
