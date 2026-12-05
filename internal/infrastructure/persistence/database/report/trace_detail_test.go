@@ -10,10 +10,10 @@ import (
 	"github.com/domainry/domainry-report/internal/domain/report/service/traceidentity"
 )
 
-func TestReportTraceDetailIsWorkspaceScopedRedactedAndBounded(t *testing.T) {
+func TestReportTraceDetailIsTenantScopedRedactedAndBounded(t *testing.T) {
 	store := openSnapshotTestStore(t)
 	begin := reportpersistence.SnapshotBeginRequest{
-		WorkspaceID: "workspace-a", ReportKey: "sales", AccessScopeHash: "scope-hash", IdempotencyKey: "secret-idempotency",
+		TenantID: "tenant-a", ReportKey: "sales", AccessScopeHash: "scope-hash", IdempotencyKey: "secret-idempotency",
 		StartedAt: "2026-11-30T10:00:00Z", LeaseOwner: "lease-secret", LeaseExpiresAt: "2026-11-30T10:02:00Z",
 	}
 	claim, err := store.Claim(t.Context(), begin)
@@ -35,7 +35,7 @@ func TestReportTraceDetailIsWorkspaceScopedRedactedAndBounded(t *testing.T) {
 		ContentReference: traceidentity.ContentReference("snapshot", snapshot.SnapshotID),
 		SpanKind:         "report", OperationKey: "report.snapshot.refresh",
 	}
-	principal := monitoringcontract.TraceDetailPrincipal{WorkspaceID: "workspace-a", SubjectID: "operator", RequestID: strings.Repeat("a", 32)}
+	principal := monitoringcontract.TraceDetailPrincipal{TenantID: "tenant-a", SubjectID: "operator", RequestID: strings.Repeat("a", 32)}
 	detail, err := store.ReportTraceDetail(t.Context(), selector, principal)
 	if err != nil {
 		t.Fatal(err)
@@ -56,9 +56,9 @@ func TestReportTraceDetailIsWorkspaceScopedRedactedAndBounded(t *testing.T) {
 		}
 	}
 	foreign := principal
-	foreign.WorkspaceID = "workspace-b"
+	foreign.TenantID = "tenant-b"
 	if _, err = store.ReportTraceDetail(t.Context(), selector, foreign); monitoringcontract.TraceDetailErrorCodeOf(err) != monitoringcontract.TraceDetailErrorNotFound {
-		t.Fatalf("cross-workspace lookup err=%v", err)
+		t.Fatalf("cross-tenant lookup err=%v", err)
 	}
 	selector.ContentReference = traceidentity.ContentReference("snapshot", "invented")
 	if _, err = store.ReportTraceDetail(t.Context(), selector, principal); monitoringcontract.TraceDetailErrorCodeOf(err) != monitoringcontract.TraceDetailErrorNotFound {

@@ -34,7 +34,7 @@ type reportTraceSnapshot struct {
 }
 
 // ReportTraceDetail resolves one snapshot selector inside the authenticated
-// workspace. Lease ownership, fencing state and idempotency keys never cross
+// tenant. Lease ownership, fencing state and idempotency keys never cross
 // this Owner boundary.
 func (s *ReportSnapshotStore) ReportTraceDetail(ctx context.Context, request monitoringcontract.TraceDetailRequest, principal monitoringcontract.TraceDetailPrincipal) (monitoringcontract.TraceDetail, error) {
 	if s == nil || s.host == nil {
@@ -49,7 +49,7 @@ func (s *ReportSnapshotStore) ReportTraceDetail(ctx context.Context, request mon
 	if request.ContentReference != traceidentity.ContentReference("snapshot", request.OwnerExecutionID) {
 		return monitoringcontract.TraceDetail{}, reportTraceDetailError(monitoringcontract.TraceDetailErrorNotFound, nil)
 	}
-	statement, args, err := query.NewWorkspaceSelectBuilder(s.host.Dialect(), reportschema.SnapshotTableName, principal.WorkspaceID).
+	statement, args, err := query.NewTenantSelectBuilder(s.host.Dialect(), reportschema.SnapshotTableName, principal.TenantID).
 		Columns(
 			"snapshot_id", "report_key", "access_scope_hash", "status", "summary_json", "watermark", "source_versions_json",
 			"row_count", "source_row_count", "started_at", "refreshed_at", "terminal_at", "error_code",

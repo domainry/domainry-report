@@ -47,7 +47,7 @@ func (s *ReportSnapshotStore) Claim(ctx context.Context, request reportpersisten
 			return reportSnapshotClaim(current, reportpersistence.SnapshotClaimRunning), nil
 		}
 		claimable := query.Or(query.Equal("status", "failed"), query.And(query.Equal("status", "refreshing"), query.LessThanOrEqual("lease_expires_at", startedAt)))
-		queryValue, args, buildErr := query.NewWorkspaceUpdateBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.WorkspaceID).Set("status", "refreshing").Set("started_at", startedAt).Set("terminal_at", nil).Set("error_code", "").Set("lease_owner", request.LeaseOwner).Set("lease_expires_at", leaseExpiresAt).SetExpression("fencing_token", query.Add(query.Column("fencing_token"), query.Value(1))).Where(query.And(query.Equal("id", current.ID), claimable)).Build()
+		queryValue, args, buildErr := query.NewTenantUpdateBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.TenantID).Set("status", "refreshing").Set("started_at", startedAt).Set("terminal_at", nil).Set("error_code", "").Set("lease_owner", request.LeaseOwner).Set("lease_expires_at", leaseExpiresAt).SetExpression("fencing_token", query.Add(query.Column("fencing_token"), query.Value(1))).Where(query.And(query.Equal("id", current.ID), claimable)).Build()
 		if buildErr != nil {
 			return reportpersistence.SnapshotClaim{}, buildErr
 		}
@@ -81,7 +81,7 @@ func (s *ReportSnapshotStore) Claim(ctx context.Context, request reportpersisten
 	if idErr != nil {
 		return reportpersistence.SnapshotClaim{}, idErr
 	}
-	queryValue, args, buildErr := query.NewWorkspaceInsertBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.WorkspaceID).Columns("snapshot_id", "report_key", "access_scope_hash", "idempotency_key", "status", "summary_json", "watermark", "source_versions_json", "row_count", "source_row_count", "started_at", "refreshed_at", "terminal_at", "error_code", "lease_owner", "lease_expires_at", "fencing_token").Values(snapshotID, request.ReportKey, request.AccessScopeHash, request.IdempotencyKey, "refreshing", "{}", "", "{}", 0, 0, startedAt, nil, nil, "", request.LeaseOwner, leaseExpiresAt, 1).Build()
+	queryValue, args, buildErr := query.NewTenantInsertBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.TenantID).Columns("snapshot_id", "report_key", "access_scope_hash", "idempotency_key", "status", "summary_json", "watermark", "source_versions_json", "row_count", "source_row_count", "started_at", "refreshed_at", "terminal_at", "error_code", "lease_owner", "lease_expires_at", "fencing_token").Values(snapshotID, request.ReportKey, request.AccessScopeHash, request.IdempotencyKey, "refreshing", "{}", "", "{}", 0, 0, startedAt, nil, nil, "", request.LeaseOwner, leaseExpiresAt, 1).Build()
 	if buildErr != nil {
 		return reportpersistence.SnapshotClaim{}, buildErr
 	}
@@ -111,8 +111,8 @@ func reportSnapshotInactiveClaim(snapshot reportpersistence.Snapshot) reportpers
 }
 
 func (s *ReportSnapshotStore) Complete(ctx context.Context, request reportpersistence.SnapshotCompleteRequest) error {
-	if strings.TrimSpace(request.Snapshot.WorkspaceID) == "" {
-		return fmt.Errorf("report snapshot workspace is required")
+	if strings.TrimSpace(request.Snapshot.TenantID) == "" {
+		return fmt.Errorf("report snapshot tenant is required")
 	}
 	summaryJSON := request.Snapshot.Summary
 	if len(summaryJSON) == 0 {
@@ -126,7 +126,7 @@ func (s *ReportSnapshotStore) Complete(ctx context.Context, request reportpersis
 		return fmt.Errorf("decode Report snapshot summary: %w", err)
 	}
 	versionsJSON, _ := json.Marshal(request.Snapshot.SourceVersions)
-	builder := query.NewWorkspaceUpdateBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.Snapshot.WorkspaceID)
+	builder := query.NewTenantUpdateBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.Snapshot.TenantID)
 	refreshedAt, err := reportTimestampMillis(request.Snapshot.RefreshedAt)
 	if err != nil {
 		return err
@@ -143,10 +143,10 @@ func (s *ReportSnapshotStore) Complete(ctx context.Context, request reportpersis
 }
 
 func (s *ReportSnapshotStore) Fail(ctx context.Context, request reportpersistence.SnapshotFailRequest) error {
-	if strings.TrimSpace(request.WorkspaceID) == "" {
-		return fmt.Errorf("report snapshot workspace is required")
+	if strings.TrimSpace(request.TenantID) == "" {
+		return fmt.Errorf("report snapshot tenant is required")
 	}
-	queryValue, args, buildErr := query.NewWorkspaceUpdateBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.WorkspaceID).Set("status", "failed").Set("terminal_at", time.Now().UTC().UnixMilli()).Set("error_code", request.ErrorCode).Set("lease_owner", "").Set("lease_expires_at", nil).Where(reportSnapshotFencePredicate(request.ID, request.ExpectedStatus, request.LeaseOwner, request.FencingToken)).Build()
+	queryValue, args, buildErr := query.NewTenantUpdateBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.TenantID).Set("status", "failed").Set("terminal_at", time.Now().UTC().UnixMilli()).Set("error_code", request.ErrorCode).Set("lease_owner", "").Set("lease_expires_at", nil).Where(reportSnapshotFencePredicate(request.ID, request.ExpectedStatus, request.LeaseOwner, request.FencingToken)).Build()
 	if buildErr != nil {
 		return buildErr
 	}
@@ -161,8 +161,8 @@ func (s *ReportSnapshotStore) executor(ctx context.Context) modulehost.DBTX {
 	return s.host.DatabaseFor(ctx)
 }
 
-func (s *ReportSnapshotStore) Latest(ctx context.Context, workspaceID, reportKey, scopeHash string) (reportpersistence.Snapshot, bool, error) {
-	queryValue, args, buildErr := query.NewWorkspaceSelectBuilder(s.host.Dialect(), reportschema.SnapshotTableName, workspaceID).Columns(reportSnapshotStoreColumns()...).Where(query.And(query.Equal("report_key", reportKey), query.Equal("access_scope_hash", scopeHash), query.Equal("status", "succeeded"))).OrderBy(query.Descending("refreshed_at"), query.Descending("id")).Limit(1).Build()
+func (s *ReportSnapshotStore) Latest(ctx context.Context, tenantID, reportKey, scopeHash string) (reportpersistence.Snapshot, bool, error) {
+	queryValue, args, buildErr := query.NewTenantSelectBuilder(s.host.Dialect(), reportschema.SnapshotTableName, tenantID).Columns(reportSnapshotStoreColumns()...).Where(query.And(query.Equal("report_key", reportKey), query.Equal("access_scope_hash", scopeHash), query.Equal("status", "succeeded"))).OrderBy(query.Descending("refreshed_at"), query.Descending("id")).Limit(1).Build()
 	if buildErr != nil {
 		return reportpersistence.Snapshot{}, false, buildErr
 	}
@@ -170,7 +170,7 @@ func (s *ReportSnapshotStore) Latest(ctx context.Context, workspaceID, reportKey
 }
 
 func (s *ReportSnapshotStore) reportSnapshotByIdempotency(ctx context.Context, request reportpersistence.SnapshotBeginRequest) (reportpersistence.Snapshot, bool, error) {
-	queryValue, args, buildErr := query.NewWorkspaceSelectBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.WorkspaceID).Columns(reportSnapshotStoreColumns()...).Where(query.And(query.Equal("report_key", request.ReportKey), query.Equal("access_scope_hash", request.AccessScopeHash), query.Equal("idempotency_key", request.IdempotencyKey))).Limit(1).Build()
+	queryValue, args, buildErr := query.NewTenantSelectBuilder(s.host.Dialect(), reportschema.SnapshotTableName, request.TenantID).Columns(reportSnapshotStoreColumns()...).Where(query.And(query.Equal("report_key", request.ReportKey), query.Equal("access_scope_hash", request.AccessScopeHash), query.Equal("idempotency_key", request.IdempotencyKey))).Limit(1).Build()
 	if buildErr != nil {
 		return reportpersistence.Snapshot{}, false, buildErr
 	}
@@ -178,7 +178,7 @@ func (s *ReportSnapshotStore) reportSnapshotByIdempotency(ctx context.Context, r
 }
 
 func reportSnapshotStoreColumns() []string {
-	return []string{"id", "snapshot_id", "workspace_id", "report_key", "access_scope_hash", "idempotency_key", "status", "summary_json", "watermark", "source_versions_json", "started_at", "refreshed_at", "error_code", "lease_owner", "lease_expires_at", "fencing_token"}
+	return []string{"id", "snapshot_id", "tenant_id", "report_key", "access_scope_hash", "idempotency_key", "status", "summary_json", "watermark", "source_versions_json", "started_at", "refreshed_at", "error_code", "lease_owner", "lease_expires_at", "fencing_token"}
 }
 
 func reportSnapshotScan(row *sql.Row) (reportpersistence.Snapshot, bool, error) {
@@ -186,7 +186,7 @@ func reportSnapshotScan(row *sql.Row) (reportpersistence.Snapshot, bool, error) 
 	var summaryJSON, versionsJSON string
 	var startedAt int64
 	var refreshedAt, leaseExpiresAt sql.NullInt64
-	err := row.Scan(&snapshot.ID, &snapshot.SnapshotID, &snapshot.WorkspaceID, &snapshot.ReportKey, &snapshot.AccessScopeHash, &snapshot.IdempotencyKey, &snapshot.Status, &summaryJSON, &snapshot.Watermark, &versionsJSON, &startedAt, &refreshedAt, &snapshot.ErrorCode, &snapshot.LeaseOwner, &leaseExpiresAt, &snapshot.FencingToken)
+	err := row.Scan(&snapshot.ID, &snapshot.SnapshotID, &snapshot.TenantID, &snapshot.ReportKey, &snapshot.AccessScopeHash, &snapshot.IdempotencyKey, &snapshot.Status, &summaryJSON, &snapshot.Watermark, &versionsJSON, &startedAt, &refreshedAt, &snapshot.ErrorCode, &snapshot.LeaseOwner, &leaseExpiresAt, &snapshot.FencingToken)
 	if err == sql.ErrNoRows {
 		return reportpersistence.Snapshot{}, false, nil
 	}
@@ -208,7 +208,7 @@ func reportSnapshotScan(row *sql.Row) (reportpersistence.Snapshot, bool, error) 
 }
 
 func reportSnapshotRequestValid(request reportpersistence.SnapshotBeginRequest) error {
-	if strings.TrimSpace(request.WorkspaceID) == "" || strings.TrimSpace(request.ReportKey) == "" || strings.TrimSpace(request.AccessScopeHash) == "" || strings.TrimSpace(request.IdempotencyKey) == "" || strings.TrimSpace(request.StartedAt) == "" || strings.TrimSpace(request.LeaseOwner) == "" || strings.TrimSpace(request.LeaseExpiresAt) == "" {
+	if strings.TrimSpace(request.TenantID) == "" || strings.TrimSpace(request.ReportKey) == "" || strings.TrimSpace(request.AccessScopeHash) == "" || strings.TrimSpace(request.IdempotencyKey) == "" || strings.TrimSpace(request.StartedAt) == "" || strings.TrimSpace(request.LeaseOwner) == "" || strings.TrimSpace(request.LeaseExpiresAt) == "" {
 		return fmt.Errorf("report snapshot scope, idempotency key, and started_at are required")
 	}
 	return nil

@@ -35,7 +35,7 @@ func (h *analysisTableHost) ReportAnalysisSources(context.Context, model.ReportS
 func (h *analysisTableHost) ReadReportAnalysisTableVersion(ctx context.Context, key string, fields []string, subject model.ReportSubject) (modulehost.AnalysisTableVersion, error) {
 	h.checks++
 	h.fields = append([]string{}, fields...)
-	if h.denied || key != h.dataset.Key || subject.Principal.UserID != "user-1" || subject.Principal.WorkspaceID != "workspace-1" {
+	if h.denied || key != h.dataset.Key || subject.Principal.UserID != "user-1" || subject.Principal.TenantID != "tenant-1" {
 		return modulehost.AnalysisTableVersion{}, reportError(reportErrorForbidden, "backend.permission.denied", nil)
 	}
 	v := h.version
@@ -133,7 +133,7 @@ func TestAnalysisTableOwnerCompleteStreamCurrentScopeAndReopen(t *testing.T) {
 }
 
 func TestAnalysisTableOwnerFailsClosedOnIncompleteOrChangingSource(t *testing.T) {
-	for _, kind := range []string{"catalog_only", "incomplete", "negative", "too_many", "empty_version", "wrong_definition", "wrong_dataset", "short", "long", "bad_cell", "ignored_consumer_error", "content_mismatch", "during_revoke", "during_version", "during_partial", "stream_error", "cancel", "subject", "workspace", "report_permission"} {
+	for _, kind := range []string{"catalog_only", "incomplete", "negative", "too_many", "empty_version", "wrong_definition", "wrong_dataset", "short", "long", "bad_cell", "ignored_consumer_error", "content_mismatch", "during_revoke", "during_version", "during_partial", "stream_error", "cancel", "subject", "tenant", "report_permission"} {
 		t.Run(kind, func(t *testing.T) {
 			s, h, a, r := tableOwnerFixture()
 			ctx, cancel := context.WithCancel(t.Context())
@@ -173,13 +173,13 @@ func TestAnalysisTableOwnerFailsClosedOnIncompleteOrChangingSource(t *testing.T)
 				h.streamError = errors.New("private storage detail")
 			case "cancel":
 				h.change = func(*analysisTableHost) { cancel() }
-			case "subject", "workspace", "report_permission":
+			case "subject", "tenant", "report_permission":
 				subject := applicationTestSubjectWithPermissions(reportsdk.ActionReportQueryExecute)
 				if kind == "subject" {
 					subject.Principal.UserID = "another"
 				}
-				if kind == "workspace" {
-					subject.Principal.WorkspaceID = "another"
+				if kind == "tenant" {
+					subject.Principal.TenantID = "another"
 				}
 				if kind == "report_permission" {
 					subject = applicationTestSubjectWithPermissions()

@@ -96,7 +96,7 @@ func TestGovernedQueryCatalogFiltersAndPagesWithoutExecuting(t *testing.T) {
 	if len(e.requests) != 0 {
 		t.Fatal("catalog executed a report")
 	}
-	for _, change := range []string{"user", "workspace", "scope", "definition", "filter", "tamper"} {
+	for _, change := range []string{"user", "tenant", "scope", "definition", "filter", "tamper"} {
 		t.Run(change, func(t *testing.T) {
 			local := *s
 			request := nextRequest
@@ -104,8 +104,8 @@ func TestGovernedQueryCatalogFiltersAndPagesWithoutExecuting(t *testing.T) {
 			switch change {
 			case "user":
 				subject.Principal.UserID = "another-user"
-			case "workspace":
-				subject.Principal.WorkspaceID = "another-workspace"
+			case "tenant":
+				subject.Principal.TenantID = "another-tenant"
 			case "scope":
 				subject.AccessScopeHash = "new-scope"
 			case "definition":
@@ -207,7 +207,7 @@ func TestGovernedQueryDeclaredParametersKeepPrecisionAndDefaults(t *testing.T) {
 }
 
 func TestGovernedQueryRejectsChangedRequestResultScopeAndSource(t *testing.T) {
-	for _, change := range []string{"row", "name", "column", "total", "cursor", "complete", "source", "timestamp", "proof", "page", "parameter", "report", "user", "workspace", "scope", "definition", "data", "field", "permission", "key"} {
+	for _, change := range []string{"row", "name", "column", "total", "cursor", "complete", "source", "timestamp", "proof", "page", "parameter", "report", "user", "tenant", "scope", "definition", "data", "field", "permission", "key"} {
 		t.Run(change, func(t *testing.T) {
 			s, e, v, a := evidenceFixture()
 			query := reportmodel.ReportObjectSQLRequest{ReportKey: "sales", Page: reportmodel.ReportPageRequest{PageSize: 2}}
@@ -243,8 +243,8 @@ func TestGovernedQueryRejectsChangedRequestResultScopeAndSource(t *testing.T) {
 				query.ReportKey = "other"
 			case "user":
 				subject.Principal.UserID = "other"
-			case "workspace":
-				subject.Principal.WorkspaceID = "other"
+			case "tenant":
+				subject.Principal.TenantID = "other"
 			case "scope":
 				subject.AccessScopeHash = "other"
 			case "definition":

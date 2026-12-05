@@ -107,7 +107,7 @@ func TestAnalysisOwnerExecutesWholeDatasetAndSealsAcrossOwnerReopen(t *testing.T
 }
 
 func TestAnalysisOwnerRejectsAlteredResultRequestAndCurrentAuthorization(t *testing.T) {
-	for _, change := range []string{"row", "count", "method", "unit", "complete", "coverage", "chart", "reference", "time", "source", "proof", "group", "filter", "dataset", "definition", "data", "user", "workspace", "scope", "permission", "source_permission", "field", "signing_key"} {
+	for _, change := range []string{"row", "count", "method", "unit", "complete", "coverage", "chart", "reference", "time", "source", "proof", "group", "filter", "dataset", "definition", "data", "user", "tenant", "scope", "permission", "source_permission", "field", "signing_key"} {
 		t.Run(change, func(t *testing.T) {
 			s, e, v, a, r := analysisFixture()
 			out, err := s.RunAnalysis(t.Context(), r, a)
@@ -151,8 +151,8 @@ func TestAnalysisOwnerRejectsAlteredResultRequestAndCurrentAuthorization(t *test
 				v.version = "v2"
 			case "user":
 				subject.Principal.UserID = "user-2"
-			case "workspace":
-				subject.Principal.WorkspaceID = "workspace-2"
+			case "tenant":
+				subject.Principal.TenantID = "tenant-2"
 			case "scope":
 				subject.AccessScopeHash = "scope2"
 			case "permission":

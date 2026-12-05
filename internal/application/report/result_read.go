@@ -33,7 +33,7 @@ func (s *QueryService) resultReadScope(ctx context.Context, report model.ReportS
 // of execution grants. The proof remains bound to the original producer;
 // shared reading verifies it separately from the actual reader's policy.
 func resultReadIdentity(subject model.ReportSubject) string {
-	return canonicalHash([]any{subject.Principal.WorkspaceID, subject.Principal.UserID, subject.TrustedProcess})
+	return canonicalHash([]any{subject.Principal.TenantID, subject.Principal.UserID, subject.TrustedProcess})
 }
 
 func validReadProof(proof, expected string) bool {

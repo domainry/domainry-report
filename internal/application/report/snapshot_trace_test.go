@@ -29,7 +29,7 @@ func TestSnapshotRefreshTracePublishesDurableSafeSelector(t *testing.T) {
 	queries := &QueryService{subjects: applicationTestSubjects{subject: subject}, definitions: applicationTestDefinitions{reports: []reportmodel.ReportSchema{report}}, objectSQL: executor, sourceVersions: versions, cursorKey: []byte("report-test-cursor-key"), clock: time.Now}
 	accessScopeHash := reportSnapshotAccessScopeHash(subject, reportDataPermissionKeys(report))
 	const snapshotID = "rptsnap_0123456789abcdef0123456789abcdef"
-	store := &applicationTestSnapshotStore{claim: reportpersistence.SnapshotClaim{Disposition: reportpersistence.SnapshotClaimAcquired, Snapshot: reportpersistence.Snapshot{ID: 1, SnapshotID: snapshotID, WorkspaceID: "workspace-1", ReportKey: report.Key, AccessScopeHash: accessScopeHash, IdempotencyKey: "refresh-1", Status: "refreshing", StartedAt: "2026-01-01T00:00:00Z", FencingToken: 7}}}
+	store := &applicationTestSnapshotStore{claim: reportpersistence.SnapshotClaim{Disposition: reportpersistence.SnapshotClaimAcquired, Snapshot: reportpersistence.Snapshot{ID: 1, SnapshotID: snapshotID, TenantID: "tenant-1", ReportKey: report.Key, AccessScopeHash: accessScopeHash, IdempotencyKey: "refresh-1", Status: "refreshing", StartedAt: "2026-01-01T00:00:00Z", FencingToken: 7}}}
 	terminals := &applicationTestTerminals{}
 	result, err := NewSnapshotService(queries, store, terminals, func() time.Time { return time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC) }).Refresh(t.Context(), reportmodel.ReportSnapshotRefreshRequest{ReportKey: report.Key, IdempotencyKey: "refresh-1"}, reportmodel.ReportAuthority{AccessToken: "token"})
 	if err != nil || result.Status != "succeeded" {

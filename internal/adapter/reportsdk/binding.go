@@ -64,7 +64,7 @@ func (b *Binding) ExecuteControl(ctx context.Context, request monitoringcontract
 	}
 	identity, ok := identitysdk.RequestIdentityFromContext(ctx)
 	if !ok || strings.TrimSpace(identity.AccessToken) == "" || !identity.Principal.Known ||
-		strings.TrimSpace(identity.Principal.WorkspaceID) != principal.WorkspaceID || strings.TrimSpace(identity.Principal.UserID) != principal.SubjectID ||
+		strings.TrimSpace(identity.Principal.TenantID) != principal.TenantID || strings.TrimSpace(identity.Principal.UserID) != principal.SubjectID ||
 		(principal.AuthorizationRevision != "" && strings.TrimSpace(identity.Principal.AuthorizationRevision) != principal.AuthorizationRevision) {
 		return monitoringcontract.ControlReceipt{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorDenied, nil)
 	}
@@ -80,7 +80,7 @@ func (b *Binding) ExecuteControl(ctx context.Context, request monitoringcontract
 	if parsed, parseErr := time.Parse(time.RFC3339Nano, strings.TrimSpace(snapshot.RefreshedAt)); parseErr == nil {
 		executedAt = parsed.UTC()
 	}
-	digest := sha256.Sum256([]byte(principal.WorkspaceID + "\x00" + request.ResourceID + "\x00" + idempotencyKey))
+	digest := sha256.Sum256([]byte(principal.TenantID + "\x00" + request.ResourceID + "\x00" + idempotencyKey))
 	receipt := monitoringcontract.ControlReceipt{
 		ContractVersion: monitoringcontract.ControlContractVersion, Owner: request.Owner, Control: request.Control,
 		ResourceType: request.ResourceType, ResourceID: request.ResourceID, OperationID: "report-snapshot-" + hex.EncodeToString(digest[:]),

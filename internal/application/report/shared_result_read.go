@@ -13,15 +13,15 @@ import (
 	"github.com/domainry/domainry-report-sdk/modulehost"
 )
 
-func sameSharedWorkspace(producer, reader model.ReportSubject) error {
-	if producer.Principal.WorkspaceID != reader.Principal.WorkspaceID {
+func sameSharedTenant(producer, reader model.ReportSubject) error {
+	if producer.Principal.TenantID != reader.Principal.TenantID {
 		return reportError(reportErrorForbidden, "backend.permission.denied", nil)
 	}
 	return nil
 }
 
 func (s *QueryService) sharedResultScope(ctx context.Context, definition model.ReportSchema, producer, reader model.ReportSubject) error {
-	if err := sameSharedWorkspace(producer, reader); err != nil {
+	if err := sameSharedTenant(producer, reader); err != nil {
 		return err
 	}
 	owner, ok := s.objectSQL.(modulehost.SharedResultScopeAuthorizer)
@@ -89,7 +89,7 @@ func (s *QueryService) AuthorizeSharedAnalysisResultRead(ctx context.Context, in
 	if readerErr != nil {
 		return reportError(reportErrorForbidden, "backend.permission.denied", nil)
 	}
-	if err := sameSharedWorkspace(producer.subject, reader.subject); err != nil {
+	if err := sameSharedTenant(producer.subject, reader.subject); err != nil {
 		return err
 	}
 	if producer.table != nil {
@@ -123,7 +123,7 @@ func (s *QueryService) AuthorizeSharedCatalogRead(ctx context.Context, in model.
 	if err != nil {
 		return err
 	}
-	if err := sameSharedWorkspace(producer, reader); err != nil {
+	if err := sameSharedTenant(producer, reader); err != nil {
 		return err
 	}
 	definitions, err := s.definitions.ReportDefinitions(ctx)
@@ -179,7 +179,7 @@ func (s *QueryService) AuthorizeSharedAnalysisCatalogRead(ctx context.Context, i
 	if err != nil {
 		return err
 	}
-	if err := sameSharedWorkspace(producer, reader); err != nil {
+	if err := sameSharedTenant(producer, reader); err != nil {
 		return err
 	}
 	for _, released := range in.Result.Datasets {

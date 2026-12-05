@@ -92,7 +92,7 @@ func (s *QueryService) Summary(ctx context.Context, request reportmodel.ReportSu
 	if err != nil {
 		return reportmodel.ReportSummary{}, err
 	}
-	if err := s.auditCrossWorkspace(ctx, report, summary, subject); err != nil {
+	if err := s.auditCrossTenant(ctx, report, summary, subject); err != nil {
 		return reportmodel.ReportSummary{}, err
 	}
 	return summary, nil
@@ -116,7 +116,7 @@ func (s *QueryService) QueryObjectSQL(ctx context.Context, request reportmodel.R
 	if err != nil {
 		return reportmodel.ReportSummary{}, err
 	}
-	if err := s.auditCrossWorkspace(ctx, report, summary, subject); err != nil {
+	if err := s.auditCrossTenant(ctx, report, summary, subject); err != nil {
 		return reportmodel.ReportSummary{}, err
 	}
 	return summary, nil
@@ -219,7 +219,7 @@ func reportVisibleToSubject(report reportmodel.ReportSchema, subject reportmodel
 	if len(report.RequiredPermissions) > 0 && !subject.HasAllPermissions(report.RequiredPermissions) {
 		return false
 	}
-	if reportmodel.ReportCrossWorkspaceAggregate(report) {
+	if reportmodel.ReportCrossTenantAggregate(report) {
 		return len(report.RequiredPermissions) > 0
 	}
 	return true
@@ -237,7 +237,7 @@ func (s *QueryService) resolveSubject(ctx context.Context, authority reportmodel
 		return reportmodel.ReportSubject{}, normalizeHostError(err, "backend.report.subject_resolution_failed")
 	}
 	if err := subject.Validate(); err != nil {
-		return reportmodel.ReportSubject{}, reportError(reportErrorForbidden, "backend.workspace_scope_required", err)
+		return reportmodel.ReportSubject{}, reportError(reportErrorForbidden, "backend.tenant_scope_required", err)
 	}
 	return subject, nil
 }
@@ -315,8 +315,8 @@ func (s *QueryService) compileAuthorizedObjectSQL(ctx context.Context, report re
 	if err != nil {
 		return reportmodel.ReportObjectSQLPlan{}, objectSQLApplicationError(err)
 	}
-	if reportmodel.ReportCrossWorkspaceAggregate(report) && !reportobjectsql.SafeCrossWorkspaceAggregatePlan(plan) {
-		return reportmodel.ReportObjectSQLPlan{}, reportError(reportErrorForbidden, "backend.report.cross_workspace_raw_projection_forbidden", nil)
+	if reportmodel.ReportCrossTenantAggregate(report) && !reportobjectsql.SafeCrossTenantAggregatePlan(plan) {
+		return reportmodel.ReportObjectSQLPlan{}, reportError(reportErrorForbidden, "backend.report.cross_tenant_raw_projection_forbidden", nil)
 	}
 	if err := s.objectSQL.AuthorizeReportObjectSQLPlan(ctx, report, plan, subject); err != nil {
 		return reportmodel.ReportObjectSQLPlan{}, normalizeHostError(err, "backend.report.object_sql_field_authorization_failed")
@@ -342,7 +342,7 @@ func (s *QueryService) readSnapshot(ctx context.Context, report reportmodel.Repo
 	if s.snapshots == nil {
 		return reportmodel.ReportSummary{}, reportError(reportErrorInternal, "backend.report.snapshot_unavailable", nil)
 	}
-	snapshot, found, err := s.snapshots.Latest(ctx, subject.Principal.WorkspaceID, report.Key, reportSnapshotAccessScopeHash(subject, reportDataPermissionKeys(report)))
+	snapshot, found, err := s.snapshots.Latest(ctx, subject.Principal.TenantID, report.Key, reportSnapshotAccessScopeHash(subject, reportDataPermissionKeys(report)))
 	if err != nil {
 		return reportmodel.ReportSummary{}, reportError(reportErrorInternal, "backend.report.snapshot_read_failed", err)
 	}
@@ -607,7 +607,7 @@ func reportSnapshotAccessScopeHash(subject reportmodel.ReportSubject, permission
 	sort.Strings(permissions)
 	return canonicalHash(map[string]any{
 		"host_access_scope_sha256": subject.AccessScopeHash,
-		"workspace_id":             strings.TrimSpace(subject.Principal.WorkspaceID),
+		"tenant_id":                strings.TrimSpace(subject.Principal.TenantID),
 		"requester_user_id":        strings.TrimSpace(subject.Principal.UserID),
 		"org_id":                   strings.TrimSpace(subject.Principal.OrgID),
 		"org_scope_ids":            orgScopeIDs,
@@ -623,8 +623,8 @@ func canonicalHash(value any) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func (s *QueryService) auditCrossWorkspace(ctx context.Context, report reportmodel.ReportSchema, summary reportmodel.ReportSummary, subject reportmodel.ReportSubject) error {
-	if !reportmodel.ReportCrossWorkspaceAggregate(report) {
+func (s *QueryService) auditCrossTenant(ctx context.Context, report reportmodel.ReportSchema, summary reportmodel.ReportSummary, subject reportmodel.ReportSubject) error {
+	if !reportmodel.ReportCrossTenantAggregate(report) {
 		return nil
 	}
 	if s.audit == nil {

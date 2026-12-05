@@ -115,7 +115,7 @@ func TestSharedReportReadAuthenticatesProducerWithoutGrantingReadersExecution(t 
 	if err := s.AuthorizeQueryResult(t.Context(), in, a); err == nil {
 		t.Fatal("reading granted ordinary replay")
 	}
-	for _, change := range []string{"body", "producer", "read", "data", "scope", "version", "workspace"} {
+	for _, change := range []string{"body", "producer", "read", "data", "scope", "version", "tenant"} {
 		t.Run(change, func(t *testing.T) {
 			current := in
 			reader := a
@@ -133,9 +133,9 @@ func TestSharedReportReadAuthenticatesProducerWithoutGrantingReadersExecution(t 
 				h.denied = true
 			case "version":
 				v.version = "changed"
-			case "workspace":
+			case "tenant":
 				reader = sharedReadAuthority("reader", sdk.ActionReportResultsRead, "event.read")
-				reader.Subject.Principal.WorkspaceID = "other"
+				reader.Subject.Principal.TenantID = "other"
 			}
 			if err := s.AuthorizeSharedQueryResultRead(t.Context(), current, reader, producer); err == nil {
 				t.Fatal("invalid shared evidence accepted", change)

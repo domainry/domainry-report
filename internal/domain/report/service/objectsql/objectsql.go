@@ -4,7 +4,7 @@ import sdkobjectsql "github.com/domainry/domainry-report-sdk/query/objectsql"
 
 var NormalizeParameters = sdkobjectsql.NormalizeParameters
 var NormalizeDeclaredParameters = sdkobjectsql.NormalizeDeclaredParameters
-var SafeCrossWorkspaceAggregatePlan = sdkobjectsql.SafeCrossWorkspaceAggregatePlan
+var SafeCrossTenantAggregatePlan = sdkobjectsql.SafeCrossTenantAggregatePlan
 var ExpressionHasAggregate = sdkobjectsql.ExpressionHasAggregate
 var CompileReportObjectSQL = sdkobjectsql.CompileReportObjectSQL
 var DiscoverReportObjectSQLSources = sdkobjectsql.DiscoverReportObjectSQLSources

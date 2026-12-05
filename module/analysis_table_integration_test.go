@@ -28,7 +28,7 @@ func (s *publicTableSource) ReportAnalysisSources(ctx context.Context, subject m
 	return []model.AnalysisDataset{{Key: "source_table", Name: "Governed structured table", Kind: "table_file", Version: "table-definition-1", Columns: []model.AnalysisColumn{{Key: "dept", Type: "text"}, {Key: "amount", Type: "decimal", Unit: "CNY", Scale: 2}}}}, ctx.Err()
 }
 func (s *publicTableSource) ReadReportAnalysisTableVersion(ctx context.Context, key string, fields []string, subject model.ReportSubject) (modulehost.AnalysisTableVersion, error) {
-	if s.denied || key != "source_table" || subject.Principal.UserID != "user-a" || subject.Principal.WorkspaceID != "workspace-a" {
+	if s.denied || key != "source_table" || subject.Principal.UserID != "user-a" || subject.Principal.TenantID != "tenant-a" {
 		return modulehost.AnalysisTableVersion{}, &reportsdk.Error{Class: reportsdk.ErrorClassForbidden, Code: "backend.permission.denied"}
 	}
 	for _, field := range fields {
@@ -100,7 +100,7 @@ func TestPublicModuleBindsIndependentStructuredTableSourceAndReauthorizesSavedRe
 		return binding.(reportsdk.ApplicationBinding).Queries().(reportsdk.Analyses)
 	}
 	api := open()
-	authority := model.ReportAuthority{AccessToken: "workspace-a-full"}
+	authority := model.ReportAuthority{AccessToken: "tenant-a-full"}
 	request := model.AnalysisRequest{DatasetKey: "source_table", GroupBy: []string{"dept"}, Measures: []model.AnalysisMeasure{{Key: "total", Field: "amount", Function: "sum"}}}
 	catalog, err := api.AnalysisCatalog(t.Context(), model.AnalysisCatalogRequest{}, authority)
 	if err != nil || len(catalog.Datasets) != 1 {

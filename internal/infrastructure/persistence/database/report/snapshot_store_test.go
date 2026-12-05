@@ -65,7 +65,7 @@ func openSnapshotTestStore(t *testing.T) *ReportSnapshotStore {
 
 func TestSnapshotStoreOwnsIdempotencyFencingAndScope(t *testing.T) {
 	store := openSnapshotTestStore(t)
-	begin := reportpersistence.SnapshotBeginRequest{WorkspaceID: "workspace-a", ReportKey: "operations", AccessScopeHash: "scope-a", IdempotencyKey: "window-1", StartedAt: "2026-07-21T10:00:00Z", LeaseOwner: "worker-a", LeaseExpiresAt: "2026-07-21T10:02:00Z"}
+	begin := reportpersistence.SnapshotBeginRequest{TenantID: "tenant-a", ReportKey: "operations", AccessScopeHash: "scope-a", IdempotencyKey: "window-1", StartedAt: "2026-07-21T10:00:00Z", LeaseOwner: "worker-a", LeaseExpiresAt: "2026-07-21T10:02:00Z"}
 	first, err := store.Claim(t.Context(), begin)
 	if err != nil || !first.Acquired() {
 		t.Fatalf("first=%+v err=%v", first, err)
@@ -95,11 +95,11 @@ func TestSnapshotStoreOwnsIdempotencyFencingAndScope(t *testing.T) {
 	if err != nil || replay.Disposition != reportpersistence.SnapshotClaimReplay {
 		t.Fatalf("replay=%+v err=%v", replay, err)
 	}
-	latest, found, err := store.Latest(t.Context(), "workspace-a", "operations", "scope-a")
+	latest, found, err := store.Latest(t.Context(), "tenant-a", "operations", "scope-a")
 	if err != nil || !found || latest.Watermark != "watermark-1" {
 		t.Fatalf("latest=%+v found=%v err=%v", latest, found, err)
 	}
-	if _, found, err := store.Latest(t.Context(), "workspace-a", "operations", "scope-b"); err != nil || found {
+	if _, found, err := store.Latest(t.Context(), "tenant-a", "operations", "scope-b"); err != nil || found {
 		t.Fatalf("cross scope found=%v err=%v", found, err)
 	}
 }

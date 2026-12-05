@@ -111,7 +111,7 @@ func TestProviderRoutesTraceDetailOnlyToReportSource(t *testing.T) {
 		ContentReference: "snapshot:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		SpanKind:         "report", OperationKey: "report.snapshot.refresh",
 	}
-	principal := monitoringcontract.TraceDetailPrincipal{WorkspaceID: "workspace-a", SubjectID: "operator", RequestID: "0123456789abcdef0123456789abcdef"}
+	principal := monitoringcontract.TraceDetailPrincipal{TenantID: "tenant-a", SubjectID: "operator", RequestID: "0123456789abcdef0123456789abcdef"}
 	detail, err := provider.ResolveTraceDetail(t.Context(), request, principal)
 	if err != nil || detail.OwnerExecutionID != request.OwnerExecutionID {
 		t.Fatalf("detail=%+v err=%v", detail, err)
@@ -132,8 +132,8 @@ func TestProviderVerifiesCommittedSnapshotAndRecoveryQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	provider.now = func() time.Time { return now }
-	principal := monitoringcontract.ControlPrincipal{WorkspaceID: "workspace-a", SubjectID: "operator", AuthorizationRevision: "revision-1", RequestID: "request-1"}
-	ctx := identitysdk.WithRequestIdentity(t.Context(), identitysdk.RequestIdentity{Principal: identitysdk.Principal{Known: true, WorkspaceID: principal.WorkspaceID, UserID: principal.SubjectID, AuthorizationRevision: principal.AuthorizationRevision}})
+	principal := monitoringcontract.ControlPrincipal{TenantID: "tenant-a", SubjectID: "operator", AuthorizationRevision: "revision-1", RequestID: "request-1"}
+	ctx := identitysdk.WithRequestIdentity(t.Context(), identitysdk.RequestIdentity{Principal: identitysdk.Principal{Known: true, TenantID: principal.TenantID, UserID: principal.SubjectID, AuthorizationRevision: principal.AuthorizationRevision}})
 	request := monitoringcontract.ControlRequest{ContractVersion: monitoringcontract.ControlContractVersion, Owner: ownerReport, Control: ControlRetrySnapshot, ResourceType: "report", ResourceID: "sales", Reason: "Recover failed snapshot"}
 	revision := int64(3)
 	receipt := monitoringcontract.ControlReceipt{ContractVersion: monitoringcontract.ControlContractVersion, Owner: request.Owner, Control: request.Control, ResourceType: request.ResourceType, ResourceID: request.ResourceID, OperationID: "operation-1", Outcome: "succeeded", ResourceState: "succeeded", Revision: &revision, ExecutedAt: now.Add(-time.Second)}

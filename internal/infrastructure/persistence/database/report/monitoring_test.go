@@ -15,7 +15,7 @@ func TestReportMonitoringSnapshotUsesDurableRefreshLeaseAndTerminalEvidence(t *t
 	claim := func(key string, startedAt, leaseExpiresAt time.Time) reportpersistence.Snapshot {
 		t.Helper()
 		result, err := store.Claim(t.Context(), reportpersistence.SnapshotBeginRequest{
-			WorkspaceID: "workspace-monitoring", ReportKey: "operations", AccessScopeHash: "scope", IdempotencyKey: key,
+			TenantID: "tenant-monitoring", ReportKey: "operations", AccessScopeHash: "scope", IdempotencyKey: key,
 			StartedAt: startedAt.Format(time.RFC3339Nano), LeaseOwner: "request-" + key, LeaseExpiresAt: leaseExpiresAt.Format(time.RFC3339Nano),
 		})
 		if err != nil || !result.Acquired() {
@@ -27,7 +27,7 @@ func TestReportMonitoringSnapshotUsesDurableRefreshLeaseAndTerminalEvidence(t *t
 	claim("live", now.Add(-time.Minute), now.Add(time.Minute))
 	claim("expired", now.Add(-10*time.Minute), now.Add(-9*time.Minute))
 	failed := claim("failed", now.Add(-2*time.Minute), now.Add(time.Minute))
-	if err := store.Fail(t.Context(), reportpersistence.SnapshotFailRequest{WorkspaceID: failed.WorkspaceID, ID: failed.ID, ExpectedStatus: "refreshing", ErrorCode: "snapshot_failed", LeaseOwner: failed.LeaseOwner, FencingToken: failed.FencingToken}); err != nil {
+	if err := store.Fail(t.Context(), reportpersistence.SnapshotFailRequest{TenantID: failed.TenantID, ID: failed.ID, ExpectedStatus: "refreshing", ErrorCode: "snapshot_failed", LeaseOwner: failed.LeaseOwner, FencingToken: failed.FencingToken}); err != nil {
 		t.Fatal(err)
 	}
 	succeeded := claim("succeeded", now.Add(-2*time.Minute), now.Add(time.Minute))

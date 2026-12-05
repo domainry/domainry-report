@@ -20,7 +20,7 @@ jobs:
           path: domainry-report
       # Protocol v3 and its shared contract dependencies are committed but do
       # not yet have compatible module tags. Keep this temporary source
-      # workspace deterministic until the release blocker is removed.
+      # tenant deterministic until the release blocker is removed.
       - uses: actions/checkout@v4
         with:
           repository: domainry/domainry-report-sdk
@@ -57,7 +57,7 @@ jobs:
             domainry-identity-sdk/go.sum
             domainry-notification-sdk/go.sum
             domainry-orm/go.sum
-      - name: Compose protocol-v3 SDK workspace
+      - name: Compose protocol-v3 SDK tenant
         run: >-
           go work init .
           ../domainry-report-sdk

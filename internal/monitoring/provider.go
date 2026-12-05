@@ -99,7 +99,7 @@ func (provider *Provider) VerifyControl(ctx context.Context, request monitoringc
 		return monitoringcontract.ControlVerification{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorUnavailable, err)
 	}
 	identity, ok := identitysdk.RequestIdentityFromContext(ctx)
-	if !ok || !identity.Principal.Known || strings.TrimSpace(identity.Principal.WorkspaceID) != principal.WorkspaceID || strings.TrimSpace(identity.Principal.UserID) != principal.SubjectID ||
+	if !ok || !identity.Principal.Known || strings.TrimSpace(identity.Principal.TenantID) != principal.TenantID || strings.TrimSpace(identity.Principal.UserID) != principal.SubjectID ||
 		(principal.AuthorizationRevision != "" && strings.TrimSpace(identity.Principal.AuthorizationRevision) != principal.AuthorizationRevision) {
 		return monitoringcontract.ControlVerification{}, monitoringcontract.NewControlError(monitoringcontract.ControlErrorDenied, nil)
 	}

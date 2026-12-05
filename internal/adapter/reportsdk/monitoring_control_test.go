@@ -31,13 +31,13 @@ func (commands *monitoringSnapshotCommands) Refresh(_ context.Context, request r
 func TestMonitoringControlUsesAuthenticatedReportApplicationService(t *testing.T) {
 	commands := &monitoringSnapshotCommands{}
 	binding := &Binding{snapshots: commands}
-	identityPrincipal := identitysdk.Principal{Known: true, WorkspaceID: "workspace", UserID: "operator", AuthorizationRevision: "revision-1"}
+	identityPrincipal := identitysdk.Principal{Known: true, TenantID: "tenant", UserID: "operator", AuthorizationRevision: "revision-1"}
 	ctx := identitysdk.WithRequestIdentity(t.Context(), identitysdk.RequestIdentity{AccessToken: "browser-token", Principal: identityPrincipal})
 	request := monitoringcontract.ControlRequest{
 		ContractVersion: monitoringcontract.ControlContractVersion, Owner: "report", Control: reportmonitoring.ControlRetrySnapshot,
 		ResourceType: "report", ResourceID: "sales-summary", Reason: "Recover failed snapshot",
 	}
-	principal := monitoringcontract.ControlPrincipal{WorkspaceID: "workspace", SubjectID: "operator", AuthorizationRevision: "revision-1", RequestID: "request-1"}
+	principal := monitoringcontract.ControlPrincipal{TenantID: "tenant", SubjectID: "operator", AuthorizationRevision: "revision-1", RequestID: "request-1"}
 	receipt, err := binding.ExecuteControl(ctx, request, principal, "control-1")
 	if err != nil {
 		t.Fatal(err)
@@ -59,9 +59,9 @@ func TestMonitoringControlUsesAuthenticatedReportApplicationService(t *testing.T
 func TestMonitoringControlMapsOwnerFailuresWithoutLeakingPolicy(t *testing.T) {
 	commands := &monitoringSnapshotCommands{err: &sdk.Error{Class: sdk.ErrorClassConflict, Code: "backend.report.snapshot_fence_rejected"}}
 	binding := &Binding{snapshots: commands}
-	ctx := identitysdk.WithRequestIdentity(t.Context(), identitysdk.RequestIdentity{AccessToken: "browser-token", Principal: identitysdk.Principal{Known: true, WorkspaceID: "workspace", UserID: "operator"}})
+	ctx := identitysdk.WithRequestIdentity(t.Context(), identitysdk.RequestIdentity{AccessToken: "browser-token", Principal: identitysdk.Principal{Known: true, TenantID: "tenant", UserID: "operator"}})
 	request := monitoringcontract.ControlRequest{ContractVersion: monitoringcontract.ControlContractVersion, Owner: "report", Control: reportmonitoring.ControlRetrySnapshot, ResourceType: "report", ResourceID: "sales", Reason: "Recover failed snapshot"}
-	principal := monitoringcontract.ControlPrincipal{WorkspaceID: "workspace", SubjectID: "operator", RequestID: "request-1"}
+	principal := monitoringcontract.ControlPrincipal{TenantID: "tenant", SubjectID: "operator", RequestID: "request-1"}
 	if _, err := binding.ExecuteControl(ctx, request, principal, "control-1"); monitoringcontract.ControlErrorCodeOf(err) != monitoringcontract.ControlErrorConflict {
 		t.Fatalf("mapped error=%v", err)
 	}

@@ -74,10 +74,10 @@ go test -race ./module ./internal/application/report ./internal/infrastructure/p
 Until the protocol-v3 Report SDK changes are released under a module tag,
 standalone `GOWORK=off` verification must use the release consumer's temporary
 module/proxy flow. The repository intentionally does not add a local `replace`.
-CI composes a temporary workspace from the exact protocol-v3 SDK and shared
+CI composes a temporary tenant from the exact protocol-v3 SDK and shared
 contract source commits, then runs the full suite, the public Module/host-
 database lifecycle, the persistence gate, and the race-sensitive application
-boundaries. The temporary workspace can be removed once compatible Report SDK,
+boundaries. The temporary tenant can be removed once compatible Report SDK,
 Foundation, Identity SDK, Notification SDK, and ORM tags are published.
 
 The tests under `internal/adapter/reportsdk` prove the embedded HTTP Adapter's

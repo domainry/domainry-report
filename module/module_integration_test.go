@@ -184,22 +184,22 @@ func (r *integrationMigrationRegistrar) recordedCalls() []integrationMigrationCa
 
 func (h *integrationHost) ResolveReportSubject(_ context.Context, authority reportmodel.ReportAuthority) (reportmodel.ReportSubject, error) {
 	switch strings.TrimSpace(authority.AccessToken) {
-	case "workspace-a-full":
-		return integrationSubject("workspace-a", "user-a", reportsdk.ActionReportSummaryGet, reportsdk.ActionReportQueryExecute, reportsdk.ActionReportSnapshotsRefresh, reportsdk.ActionReportExportsPrepare, "sale.read", "sale.export"), nil
-	case "workspace-b-read":
-		return integrationSubject("workspace-b", "user-b", reportsdk.ActionReportSummaryGet, "sale.read"), nil
-	case "workspace-a-read-only":
-		return integrationSubject("workspace-a", "user-read", reportsdk.ActionReportSummaryGet, "sale.read"), nil
-	case "workspace-a-export-without-data":
-		return integrationSubject("workspace-a", "user-export", reportsdk.ActionReportExportsPrepare, "sale.read"), nil
-	case "workspace-a-action-only":
-		return integrationSubject("workspace-a", "user-action", reportsdk.ActionReportSummaryGet), nil
+	case "tenant-a-full":
+		return integrationSubject("tenant-a", "user-a", reportsdk.ActionReportSummaryGet, reportsdk.ActionReportQueryExecute, reportsdk.ActionReportSnapshotsRefresh, reportsdk.ActionReportExportsPrepare, "sale.read", "sale.export"), nil
+	case "tenant-b-read":
+		return integrationSubject("tenant-b", "user-b", reportsdk.ActionReportSummaryGet, "sale.read"), nil
+	case "tenant-a-read-only":
+		return integrationSubject("tenant-a", "user-read", reportsdk.ActionReportSummaryGet, "sale.read"), nil
+	case "tenant-a-export-without-data":
+		return integrationSubject("tenant-a", "user-export", reportsdk.ActionReportExportsPrepare, "sale.read"), nil
+	case "tenant-a-action-only":
+		return integrationSubject("tenant-a", "user-action", reportsdk.ActionReportSummaryGet), nil
 	default:
 		return reportmodel.ReportSubject{}, &reportsdk.Error{Class: reportsdk.ErrorClassForbidden, Code: "auth.token_invalid"}
 	}
 }
 
-func integrationSubject(workspaceID, userID string, permissions ...string) reportmodel.ReportSubject {
+func integrationSubject(tenantID, userID string, permissions ...string) reportmodel.ReportSubject {
 	bundle := &identitysdk.AccessBundle{}
 	for _, permission := range permissions {
 		separator := strings.LastIndex(permission, ".")
@@ -211,8 +211,8 @@ func integrationSubject(workspaceID, userID string, permissions ...string) repor
 		bundle.DataPolicies = append(bundle.DataPolicies, identitysdk.DataPolicy{Key: permission, Resource: identitysdk.ResourceType(resource), Action: identitysdk.Action(action), Effect: identitysdk.EffectAllow, DataScopes: []identitysdk.DataScope{identitysdk.DataScopeAll}})
 	}
 	return reportmodel.ReportSubject{Principal: identitysdk.Principal{
-		Known: true, WorkspaceID: workspaceID, UserID: userID, RoleKey: "analyst", AccessBundle: bundle,
-	}, AccessScopeHash: "scope:" + workspaceID + ":" + userID}
+		Known: true, TenantID: tenantID, UserID: userID, RoleKey: "analyst", AccessBundle: bundle,
+	}, AccessScopeHash: "scope:" + tenantID + ":" + userID}
 }
 
 func integrationSaleObject() reportmodel.ReportSourceObject {
@@ -247,7 +247,7 @@ func (h *integrationHost) ExecuteReportObjectSQL(ctx context.Context, request re
 		if !ok {
 			return reportmodel.ReportObjectSQLExecutionResult{}, fmt.Errorf("normalized text parameter was not supplied")
 		}
-		rows, err := h.DatabaseFor(ctx).QueryContext(ctx, "SELECT region, SUM(amount), COUNT(id) FROM host_sales WHERE workspace_id = ? AND status = ? GROUP BY region ORDER BY region", request.Subject.Principal.WorkspaceID, status)
+		rows, err := h.DatabaseFor(ctx).QueryContext(ctx, "SELECT region, SUM(amount), COUNT(id) FROM host_sales WHERE tenant_id = ? AND status = ? GROUP BY region ORDER BY region", request.Subject.Principal.TenantID, status)
 		if err != nil {
 			return reportmodel.ReportObjectSQLExecutionResult{}, err
 		}
@@ -294,7 +294,7 @@ func (h *integrationHost) ExecuteReportObjectSQL(ctx context.Context, request re
 	if pageSize < 1 {
 		return reportmodel.ReportObjectSQLExecutionResult{}, fmt.Errorf("bounded page size is required")
 	}
-	builder := ormquery.NewWorkspaceSelectBuilder(h.dialect, "host_sales", request.Subject.Principal.WorkspaceID).
+	builder := ormquery.NewTenantSelectBuilder(h.dialect, "host_sales", request.Subject.Principal.TenantID).
 		Columns("id", "region", "amount").Where(ormquery.GreaterThanOrEqual("amount", minimum)).
 		OrderBy(ormquery.Ascending("id")).Limit(pageSize + 1)
 	if strings.TrimSpace(request.PageCursor) != "" {
@@ -344,7 +344,7 @@ func (h *integrationHost) ReadReportSourceVersion(ctx context.Context, report re
 	if !subject.HasAllPermissions(report.RequiredPermissions) {
 		return reportmodel.ReportSnapshotSourceVersion{}, &reportsdk.Error{Class: reportsdk.ErrorClassForbidden, Code: "backend.permission.denied"}
 	}
-	statement, arguments, err := ormquery.NewWorkspaceSelectBuilder(h.dialect, "host_sales", subject.Principal.WorkspaceID).
+	statement, arguments, err := ormquery.NewTenantSelectBuilder(h.dialect, "host_sales", subject.Principal.TenantID).
 		Columns("id", "updated_at").OrderBy(ormquery.Ascending("id")).Build()
 	if err != nil {
 		return reportmodel.ReportSnapshotSourceVersion{}, err
@@ -371,7 +371,7 @@ func (h *integrationHost) ReadReportSourceVersion(ctx context.Context, report re
 }
 
 func (h *integrationHost) AppendReportExecution(ctx context.Context, report reportmodel.ReportSchema, summary reportmodel.ReportSummary, subject reportmodel.ReportSubject) error {
-	statement, arguments, err := ormquery.NewWorkspaceInsertBuilder(h.dialect, "host_report_audit", subject.Principal.WorkspaceID).
+	statement, arguments, err := ormquery.NewTenantInsertBuilder(h.dialect, "host_report_audit", subject.Principal.TenantID).
 		Columns("id", "report_key", "row_count").Values(subject.RequestID, report.Key, summary.RowCount).Build()
 	if err != nil {
 		return err
@@ -429,7 +429,7 @@ func (h *integrationHost) commitSnapshotTerminal(ctx context.Context, operation 
 }
 
 func (h *integrationHost) insertNotification(ctx context.Context, notification notificationmodel.NotificationIntent) error {
-	statement, arguments, err := ormquery.NewWorkspaceInsertBuilder(h.dialect, "host_notifications", notification.WorkspaceID).
+	statement, arguments, err := ormquery.NewTenantInsertBuilder(h.dialect, "host_notifications", notification.TenantID).
 		Columns("source_event_id", "event_type", "subject_id").Values(notification.SourceEventID, notification.EventType, notification.SubjectID).Build()
 	if err != nil {
 		return err
@@ -447,7 +447,7 @@ func (h *integrationHost) PrepareReportExport(ctx context.Context, request repor
 		return reportmodel.ReportExportJob{}, err
 	}
 	defer transaction.Rollback()
-	if existing, found, err := h.exportJobByIdempotency(ctx, transaction, subject.Principal.WorkspaceID, request.IdempotencyKey); err != nil {
+	if existing, found, err := h.exportJobByIdempotency(ctx, transaction, subject.Principal.TenantID, request.IdempotencyKey); err != nil {
 		return reportmodel.ReportExportJob{}, err
 	} else if found {
 		if err := transaction.Commit(); err != nil {
@@ -461,7 +461,7 @@ func (h *integrationHost) PrepareReportExport(ctx context.Context, request repor
 	}
 	clockNow := h.ReportClock()()
 	now := clockNow.Format(time.RFC3339Nano)
-	jobID, err := entityid.Derive("job", "report.export", subject.Principal.WorkspaceID, request.IdempotencyKey)
+	jobID, err := entityid.Derive("job", "report.export", subject.Principal.TenantID, request.IdempotencyKey)
 	if err != nil {
 		return reportmodel.ReportExportJob{}, err
 	}
@@ -469,7 +469,7 @@ func (h *integrationHost) PrepareReportExport(ctx context.Context, request repor
 		JobID: jobID, AuditID: request.AuditID, ReportKey: request.ReportKey,
 		ObjectKey: request.ObjectKey, Status: "queued", Scope: request.Scope, CreatedAt: now, UpdatedAt: now,
 	}
-	statement, arguments, err := ormquery.NewWorkspaceInsertBuilder(h.dialect, "host_export_jobs", subject.Principal.WorkspaceID).
+	statement, arguments, err := ormquery.NewTenantInsertBuilder(h.dialect, "host_export_jobs", subject.Principal.TenantID).
 		Columns("job_id", "idempotency_key", "audit_id", "report_key", "object_key", "status", "scope_json", "created_at", "updated_at").
 		Values(job.JobID, request.IdempotencyKey, request.AuditID, request.ReportKey, request.ObjectKey, job.Status, string(scopeJSON), clockNow.UnixMilli(), clockNow.UnixMilli()).Build()
 	if err != nil {
@@ -492,8 +492,8 @@ func (h *integrationHost) PrepareReportExport(ctx context.Context, request repor
 	return job, nil
 }
 
-func (h *integrationHost) exportJobByIdempotency(ctx context.Context, executor modulehost.DBTX, workspaceID, idempotencyKey string) (reportmodel.ReportExportJob, bool, error) {
-	statement, arguments, err := ormquery.NewWorkspaceSelectBuilder(h.dialect, "host_export_jobs", workspaceID).
+func (h *integrationHost) exportJobByIdempotency(ctx context.Context, executor modulehost.DBTX, tenantID, idempotencyKey string) (reportmodel.ReportExportJob, bool, error) {
+	statement, arguments, err := ormquery.NewTenantSelectBuilder(h.dialect, "host_export_jobs", tenantID).
 		Columns("id", "job_id", "audit_id", "report_key", "object_key", "status", "scope_json", "created_at", "updated_at").
 		Where(ormquery.Equal("idempotency_key", idempotencyKey)).Limit(1).Build()
 	if err != nil {
@@ -544,14 +544,14 @@ func newIntegrationHost(t *testing.T) *integrationHost {
 	}
 	host := &integrationHost{db: database, dialect: renderer}
 	host.registrar = &integrationMigrationRegistrar{db: database, dialect: renderer}
-	for _, sale := range []struct{ workspaceID, id, region, status, amount string }{
-		{"workspace-a", "a-1", "north", "paid", "0.10"},
-		{"workspace-a", "a-2", "north", "paid", "0.20"},
-		{"workspace-a", "a-3", "south", "paid", "10.10"},
-		{"workspace-a", "a-4", "south", "pending", "5.55"},
-		{"workspace-b", "b-1", "north", "paid", "999.99"},
+	for _, sale := range []struct{ tenantID, id, region, status, amount string }{
+		{"tenant-a", "a-1", "north", "paid", "0.10"},
+		{"tenant-a", "a-2", "north", "paid", "0.20"},
+		{"tenant-a", "a-3", "south", "paid", "10.10"},
+		{"tenant-a", "a-4", "south", "pending", "5.55"},
+		{"tenant-b", "b-1", "north", "paid", "999.99"},
 	} {
-		statement, arguments, err := ormquery.NewWorkspaceInsertBuilder(renderer, "host_sales", sale.workspaceID).
+		statement, arguments, err := ormquery.NewTenantInsertBuilder(renderer, "host_sales", sale.tenantID).
 			Columns("id", "region", "status", "amount", "updated_at").
 			Values(sale.id, sale.region, sale.status, sale.amount, time.Date(2026, 9, 3, 10, 0, 0, 0, time.UTC).UnixMilli()).Build()
 		if err != nil {
@@ -574,19 +574,19 @@ func integrationHostTables(renderer modulehost.Dialect) []*ormschema.TableBuilde
 			required("kind", ormschema.TextKey(64)), required("checksum", ormschema.TextKey(64)), required("dirty", ormschema.Boolean()), required("applied_at", ormschema.BigInt()),
 		).PrimaryKey("path"),
 		ormschema.NewTable(renderer, "host_sales").IfNotExists().Columns(
-			required("workspace_id", ormschema.TextKey(191)), required("id", ormschema.TextKey(191)), required("region", ormschema.TextKey(64)),
+			required("tenant_id", ormschema.TextKey(191)), required("id", ormschema.TextKey(191)), required("region", ormschema.TextKey(64)),
 			required("status", ormschema.TextKey(64)), required("amount", ormschema.Decimal(19, 2)), required("updated_at", ormschema.BigInt()),
-		).PrimaryKey("id").Unique("workspace_id", "id"),
+		).PrimaryKey("id").Unique("tenant_id", "id"),
 		ormschema.NewTable(renderer, "host_export_jobs").IfNotExists().Columns(
-			ormschema.Column("id", ormschema.BigInt()).NotNull().AutoIncrement(), required("workspace_id", ormschema.TextKey(191)), required("job_id", ormschema.TextKey(96)), required("idempotency_key", ormschema.TextKey(191)),
+			ormschema.Column("id", ormschema.BigInt()).NotNull().AutoIncrement(), required("tenant_id", ormschema.TextKey(191)), required("job_id", ormschema.TextKey(96)), required("idempotency_key", ormschema.TextKey(191)),
 			required("audit_id", ormschema.TextKey(191)), required("report_key", ormschema.TextKey(191)), required("object_key", ormschema.TextKey(191)),
 			required("status", ormschema.TextKey(32)), required("scope_json", ormschema.LongText()), required("created_at", ormschema.BigInt()), required("updated_at", ormschema.BigInt()),
-		).PrimaryKey("id").Unique("job_id").Unique("workspace_id", "idempotency_key"),
+		).PrimaryKey("id").Unique("job_id").Unique("tenant_id", "idempotency_key"),
 		ormschema.NewTable(renderer, "host_notifications").IfNotExists().Columns(
-			ormschema.Column("id", ormschema.BigInt()).NotNull().AutoIncrement(), required("workspace_id", ormschema.TextKey(191)), required("source_event_id", ormschema.TextKey(255)), required("event_type", ormschema.TextKey(191)), required("subject_id", ormschema.TextKey(191)),
-		).PrimaryKey("id").Unique("workspace_id", "source_event_id"),
+			ormschema.Column("id", ormschema.BigInt()).NotNull().AutoIncrement(), required("tenant_id", ormschema.TextKey(191)), required("source_event_id", ormschema.TextKey(255)), required("event_type", ormschema.TextKey(191)), required("subject_id", ormschema.TextKey(191)),
+		).PrimaryKey("id").Unique("tenant_id", "source_event_id"),
 		ormschema.NewTable(renderer, "host_report_audit").IfNotExists().Columns(
-			required("workspace_id", ormschema.TextKey(191)), required("id", ormschema.TextKey(191)), required("report_key", ormschema.TextKey(191)), required("row_count", ormschema.BigInt()),
+			required("tenant_id", ormschema.TextKey(191)), required("id", ormschema.TextKey(191)), required("report_key", ormschema.TextKey(191)), required("row_count", ormschema.BigInt()),
 		).PrimaryKey("id"),
 	}
 }
@@ -725,8 +725,8 @@ func TestPublicModuleFacadeRunsRealHostDatabaseReportLifecycle(t *testing.T) {
 		}
 	})
 
-	full := integrationAuthority("workspace-a-full")
-	t.Run("workspace scoped decimal query and opaque pagination", func(t *testing.T) {
+	full := integrationAuthority("tenant-a-full")
+	t.Run("tenant scoped decimal query and opaque pagination", func(t *testing.T) {
 		first, err := application.Queries().Summary(t.Context(), reportmodel.ReportSummaryRequest{
 			ReportKey: "sales-summary", Parameters: map[string]any{"status": "paid"}, Page: reportmodel.ReportPageRequest{PageSize: 1},
 		}, full)
@@ -745,14 +745,14 @@ func TestPublicModuleFacadeRunsRealHostDatabaseReportLifecycle(t *testing.T) {
 		if second.RowCount != 1 || second.Truncated || second.Rows[0].Dimensions["region"] != "south" || second.Rows[0].Measures["total"] != "10.10" {
 			t.Fatalf("second summary page=%#v", second)
 		}
-		workspaceB, err := application.Queries().Summary(t.Context(), reportmodel.ReportSummaryRequest{ReportKey: "sales-summary", Parameters: map[string]any{"status": "paid"}}, integrationAuthority("workspace-b-read"))
+		tenantB, err := application.Queries().Summary(t.Context(), reportmodel.ReportSummaryRequest{ReportKey: "sales-summary", Parameters: map[string]any{"status": "paid"}}, integrationAuthority("tenant-b-read"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if workspaceB.RowCount != 1 || workspaceB.Rows[0].Measures["total"] != "999.99" || workspaceB.SourceRowCount != -1 {
-			t.Fatalf("workspace-b summary=%#v", workspaceB)
+		if tenantB.RowCount != 1 || tenantB.Rows[0].Measures["total"] != "999.99" || tenantB.SourceRowCount != -1 {
+			t.Fatalf("tenant-b summary=%#v", tenantB)
 		}
-		_, err = application.Queries().Summary(t.Context(), reportmodel.ReportSummaryRequest{ReportKey: "sales-summary"}, integrationAuthority("workspace-a-action-only"))
+		_, err = application.Queries().Summary(t.Context(), reportmodel.ReportSummaryRequest{ReportKey: "sales-summary"}, integrationAuthority("tenant-a-action-only"))
 		integrationAssertErrorCode(t, err, "backend.report.not_found")
 	})
 
@@ -788,15 +788,15 @@ func TestPublicModuleFacadeRunsRealHostDatabaseReportLifecycle(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if snapshot.Status != "succeeded" || snapshot.WorkspaceID != "workspace-a" || snapshot.Summary.Rows[0].Measures["total"] != "0.30" {
+		if snapshot.Status != "succeeded" || snapshot.TenantID != "tenant-a" || snapshot.Summary.Rows[0].Measures["total"] != "0.30" {
 			t.Fatalf("snapshot=%#v", snapshot)
 		}
 		var snapshotStatus string
-		if err := host.db.QueryRowContext(t.Context(), "SELECT status FROM _report_snapshots WHERE workspace_id=? AND idempotency_key=?", "workspace-a", "snapshot-1").Scan(&snapshotStatus); err != nil {
+		if err := host.db.QueryRowContext(t.Context(), "SELECT status FROM _report_snapshots WHERE tenant_id=? AND idempotency_key=?", "tenant-a", "snapshot-1").Scan(&snapshotStatus); err != nil {
 			t.Fatal(err)
 		}
 		var notifications int
-		if err := host.db.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM host_notifications WHERE workspace_id=? AND subject_id=?", "workspace-a", "sales-summary").Scan(&notifications); err != nil {
+		if err := host.db.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM host_notifications WHERE tenant_id=? AND subject_id=?", "tenant-a", "sales-summary").Scan(&notifications); err != nil {
 			t.Fatal(err)
 		}
 		if snapshotStatus != "succeeded" || notifications != 1 {
@@ -829,9 +829,9 @@ func TestPublicModuleFacadeRunsRealHostDatabaseReportLifecycle(t *testing.T) {
 		if page.RowCount != 1 || !page.Truncated || page.Rows[0].Measures["total"] != "0.30" {
 			t.Fatalf("export page=%#v", page)
 		}
-		_, err = application.Exports().Prepare(t.Context(), integrationExportRequest("denied-action"), integrationAuthority("workspace-a-read-only"))
+		_, err = application.Exports().Prepare(t.Context(), integrationExportRequest("denied-action"), integrationAuthority("tenant-a-read-only"))
 		integrationAssertErrorCode(t, err, "backend.permission.denied")
-		_, err = application.Exports().Prepare(t.Context(), integrationExportRequest("denied-data"), integrationAuthority("workspace-a-export-without-data"))
+		_, err = application.Exports().Prepare(t.Context(), integrationExportRequest("denied-data"), integrationAuthority("tenant-a-export-without-data"))
 		integrationAssertErrorCode(t, err, "backend.permission.denied")
 	})
 
@@ -902,7 +902,7 @@ func TestPublicModuleFacadeRunsRealHostDatabaseReportLifecycle(t *testing.T) {
 func integrationExportRows(t *testing.T, host *integrationHost, idempotencyKey string) int {
 	t.Helper()
 	var rows int
-	if err := host.db.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM host_export_jobs WHERE workspace_id=? AND idempotency_key=?", "workspace-a", idempotencyKey).Scan(&rows); err != nil {
+	if err := host.db.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM host_export_jobs WHERE tenant_id=? AND idempotency_key=?", "tenant-a", idempotencyKey).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
 	return rows

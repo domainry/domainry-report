@@ -56,7 +56,7 @@ func (s *SnapshotService) Refresh(ctx context.Context, request reportmodel.Repor
 	}
 	now := s.clock().UTC()
 	claim, err := s.store.Claim(ctx, reportpersistence.SnapshotBeginRequest{
-		WorkspaceID: subject.Principal.WorkspaceID, ReportKey: report.Key, AccessScopeHash: accessScopeHash,
+		TenantID: subject.Principal.TenantID, ReportKey: report.Key, AccessScopeHash: accessScopeHash,
 		IdempotencyKey: idempotencyKey, StartedAt: now.Format(time.RFC3339Nano), LeaseOwner: leaseOwner,
 		LeaseExpiresAt: now.Add(2 * time.Minute).Format(time.RFC3339Nano),
 	})
@@ -107,7 +107,7 @@ func (s *SnapshotService) Refresh(ctx context.Context, request reportmodel.Repor
 	}
 	if terminalErr != nil {
 		code := stableErrorCode(terminalErr, "backend.report.snapshot_refresh_failed")
-		failed := reportpersistence.SnapshotFailRequest{WorkspaceID: snapshot.WorkspaceID, ID: snapshot.ID, ExpectedStatus: "refreshing", ErrorCode: code, LeaseOwner: snapshot.LeaseOwner, FencingToken: snapshot.FencingToken}
+		failed := reportpersistence.SnapshotFailRequest{TenantID: snapshot.TenantID, ID: snapshot.ID, ExpectedStatus: "refreshing", ErrorCode: code, LeaseOwner: snapshot.LeaseOwner, FencingToken: snapshot.FencingToken}
 		if err := s.terminals.FailReportSnapshot(ctx, failed, snapshotNotification(report.Key, idempotencyKey, "failed", code, subject, s.clock())); err != nil {
 			return reportmodel.ReportSnapshot{}, reportError(reportErrorConflict, "backend.report.snapshot_terminal_commit_failed", err)
 		}
@@ -130,7 +130,7 @@ func (s *SnapshotService) Refresh(ctx context.Context, request reportmodel.Repor
 
 func snapshotModel(snapshot reportpersistence.Snapshot) (reportmodel.ReportSnapshot, error) {
 	result := reportmodel.ReportSnapshot{
-		ID: snapshot.ID, SnapshotID: snapshot.SnapshotID, WorkspaceID: snapshot.WorkspaceID, ReportKey: snapshot.ReportKey, AccessScopeHash: snapshot.AccessScopeHash,
+		ID: snapshot.ID, SnapshotID: snapshot.SnapshotID, TenantID: snapshot.TenantID, ReportKey: snapshot.ReportKey, AccessScopeHash: snapshot.AccessScopeHash,
 		IdempotencyKey: snapshot.IdempotencyKey, Status: snapshot.Status, Watermark: snapshot.Watermark,
 		SourceVersions: snapshot.SourceVersions, StartedAt: snapshot.StartedAt, RefreshedAt: snapshot.RefreshedAt,
 		ErrorCode: snapshot.ErrorCode, LeaseOwner: snapshot.LeaseOwner, LeaseExpiresAt: snapshot.LeaseExpiresAt, FencingToken: snapshot.FencingToken,
@@ -146,7 +146,7 @@ func snapshotModel(snapshot reportpersistence.Snapshot) (reportmodel.ReportSnaps
 func snapshotNotification(reportKey, idempotencyKey, status, errorCode string, subject reportmodel.ReportSubject, now time.Time) notificationmodel.NotificationIntent {
 	sourceID := "report-snapshot:" + strings.TrimSpace(reportKey) + ":" + strings.TrimSpace(idempotencyKey) + ":" + status
 	return notificationmodel.NotificationIntent{
-		WorkspaceID: subject.Principal.WorkspaceID, SourceEventID: sourceID, EventType: "report.snapshot." + status,
+		TenantID: subject.Principal.TenantID, SourceEventID: sourceID, EventType: "report.snapshot." + status,
 		RecipientUserIDs: []string{subject.Principal.UserID}, SubjectType: "report",
 		SubjectID: strings.TrimSpace(reportKey), SubjectVersion: strings.TrimSpace(idempotencyKey) + ":" + status,
 		DedupeKey: sourceID, OccurredAt: now.UTC().Format(time.RFC3339Nano),
