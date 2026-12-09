@@ -9,6 +9,7 @@ import (
 
 	identitysdk "github.com/domainry/domainry-identity-sdk"
 	notificationmodel "github.com/domainry/domainry-notification-sdk/contract"
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	reportsdk "github.com/domainry/domainry-report-sdk"
 	reportmodel "github.com/domainry/domainry-report-sdk/model"
 	reportpersistence "github.com/domainry/domainry-report-sdk/persistence"
@@ -83,7 +84,7 @@ func (e *applicationTestObjectSQL) ResolveReportObjectSQLSources(_ context.Conte
 	}, nil
 }
 
-func (e *applicationTestObjectSQL) AuthorizeReportObjectSQLPlan(_ context.Context, report reportmodel.ReportSchema, _ reportmodel.ReportObjectSQLPlan, _ reportmodel.ReportSubject) error {
+func (e *applicationTestObjectSQL) AuthorizeReportObjectSQLPlan(_ context.Context, report reportmodel.ReportSchema, _ querymodel.Plan, _ reportmodel.ReportSubject) error {
 	e.authorizedReports = append(e.authorizedReports, report)
 	return nil
 }
@@ -145,9 +146,9 @@ func TestExportServiceUsesOnlyObjectSQLDefinition(t *testing.T) {
 }
 
 func TestQueryServiceOwnsBoundedObjectSQLPagination(t *testing.T) {
-	report := reportmodel.ReportSchema{Key: "orders", ObjectSQLV1: &reportmodel.ReportObjectSQLSchema{
+	report := reportmodel.ReportSchema{Key: "orders", ObjectSQLV1: &querymodel.Schema{
 		SQL: "SELECT o.status AS status FROM `order` AS o ORDER BY o.id LIMIT 100", SourceObjects: []string{"order"},
-		ResultSchema: []reportmodel.ReportResultColumnSchema{{Key: "status", Kind: "dimension", Type: "text"}},
+		ResultSchema: []querymodel.ResultColumn{{Key: "status", Kind: "dimension", Type: "text"}},
 	}}
 	executor := &applicationTestObjectSQL{}
 	versions := &applicationTestVersions{version: "version-1"}
@@ -255,10 +256,10 @@ func TestReportEntryRequiresFunctionAndSameKeyDataPolicy(t *testing.T) {
 }
 
 func applicationTestReport(materialized bool) reportmodel.ReportSchema {
-	report := reportmodel.ReportSchema{Key: "sales", Name: "Sales", ObjectSQLV1: &reportmodel.ReportObjectSQLSchema{
+	report := reportmodel.ReportSchema{Key: "sales", Name: "Sales", ObjectSQLV1: &querymodel.Schema{
 		SQL:           "SELECT e.category AS category, COUNT(e.id) AS count FROM event e GROUP BY e.category ORDER BY e.category LIMIT 100",
 		SourceObjects: []string{"event"},
-		ResultSchema:  []reportmodel.ReportResultColumnSchema{{Key: "category", Type: "text", Kind: "dimension"}, {Key: "count", Type: "integer", Kind: "measure"}},
+		ResultSchema:  []querymodel.ResultColumn{{Key: "category", Type: "text", Kind: "dimension"}, {Key: "count", Type: "integer", Kind: "measure"}},
 	}}
 	if materialized {
 		report.Materialization = &reportmodel.ReportMaterializationPolicy{MaximumLagSeconds: 300, ConsistencyRetries: 3}

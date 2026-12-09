@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	model "github.com/domainry/domainry-report-sdk/model"
 )
 
@@ -347,6 +348,6 @@ func (c *compiler) query(segment string, filters []model.AnalysisFilter) (Query,
 	if c.plan.Spec.Time != nil {
 		timezone = c.plan.Spec.Time.TimeZone
 	}
-	q.Report = model.ReportSchema{Key: "analysis_" + c.plan.Dataset.Key, RequiredPermissions: []string{c.plan.Dataset.Key + ".read"}, ObjectSQLV1: &model.ReportObjectSQLSchema{SQL: sql, Parameters: p.declarations, TimeoutMilliseconds: 30000, TimeZone: timezone}}
+	q.Report = model.ReportSchema{Key: "analysis_" + c.plan.Dataset.Key, RequiredPermissions: []string{c.plan.Dataset.Key + ".read"}, ObjectSQLV1: &querymodel.Schema{SQL: sql, Parameters: p.declarations, TimeoutMilliseconds: 30000, TimeZone: timezone}}
 	return q, nil
 }

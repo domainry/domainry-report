@@ -4,11 +4,12 @@ import (
 	"reflect"
 	"testing"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	reportmodel "github.com/domainry/domainry-report-sdk/model"
 )
 
 func TestReportDataPermissionsComeFromParsedSQLSources(t *testing.T) {
-	report := reportmodel.ReportSchema{ObjectSQLV1: &reportmodel.ReportObjectSQLSchema{
+	report := reportmodel.ReportSchema{ObjectSQLV1: &querymodel.Schema{
 		SQL: `SELECT s.id AS sale_id FROM sale s LEFT JOIN payment p ON p.sale_id = s.id`,
 	}, RequiredPermissions: []string{"finance.read", "sale.read"}}
 	if got := reportDataPermissionKeys(report); !reflect.DeepEqual(got, []string{"finance.read", "payment.read", "sale.read"}) {

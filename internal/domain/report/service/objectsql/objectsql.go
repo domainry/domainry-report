@@ -1,16 +1,16 @@
 package objectsql
 
-import sdkobjectsql "github.com/domainry/domainry-report-sdk/query/objectsql"
+import queryobjectsql "github.com/domainry/domainry-query-sdk/query/objectsql"
 
-var NormalizeParameters = sdkobjectsql.NormalizeParameters
-var NormalizeDeclaredParameters = sdkobjectsql.NormalizeDeclaredParameters
-var SafeCrossTenantAggregatePlan = sdkobjectsql.SafeCrossTenantAggregatePlan
-var ExpressionHasAggregate = sdkobjectsql.ExpressionHasAggregate
-var CompileReportObjectSQL = sdkobjectsql.CompileReportObjectSQL
-var DiscoverReportObjectSQLSources = sdkobjectsql.DiscoverReportObjectSQLSources
-var ReportObjectSQLPlanSingleRow = sdkobjectsql.ReportObjectSQLPlanSingleRow
+var NormalizeParameters = queryobjectsql.NormalizeParameters
+var NormalizeDeclaredParameters = queryobjectsql.NormalizeDeclaredParameters
+var SafeCrossTenantAggregatePlan = queryobjectsql.SafeCrossTenantAggregatePlan
+var ExpressionHasAggregate = queryobjectsql.ExpressionHasAggregate
+var CompileReportObjectSQL = queryobjectsql.Compile
+var DiscoverReportObjectSQLSources = queryobjectsql.DiscoverSources
+var ReportObjectSQLPlanSingleRow = queryobjectsql.PlanSingleRow
 
 const (
-	ReportObjectSQLDefaultLimitRows = sdkobjectsql.ReportObjectSQLDefaultLimitRows
-	ReportObjectSQLMaximumLimitRows = sdkobjectsql.ReportObjectSQLMaximumLimitRows
+	ReportObjectSQLDefaultLimitRows = queryobjectsql.DefaultLimitRows
+	ReportObjectSQLMaximumLimitRows = queryobjectsql.MaximumLimitRows
 )

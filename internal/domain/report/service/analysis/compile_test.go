@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	query "github.com/domainry/domainry-query-sdk/query"
+	objectsql "github.com/domainry/domainry-query-sdk/query/objectsql"
 	model "github.com/domainry/domainry-report-sdk/model"
-	query "github.com/domainry/domainry-report-sdk/query"
-	objectsql "github.com/domainry/domainry-report-sdk/query/objectsql"
 )
 
 func testDataset() model.AnalysisDataset {
@@ -25,7 +25,7 @@ func bindSQL(t *testing.T, plan Plan) {
 		object.Fields = append(object.Fields, query.Field{Key: field.Key, Type: field.Type, Precision: field.Precision, Scale: int32(field.Scale)})
 	}
 	for _, q := range plan.Queries {
-		bound, err := objectsql.CompileReportObjectSQL(*q.Report.ObjectSQLV1, map[string]query.Object{object.Key: object})
+		bound, err := objectsql.Compile(*q.Report.ObjectSQLV1, map[string]query.Object{object.Key: object})
 		if err != nil {
 			t.Fatalf("generated analysis SQL is not an executable Report plan: %v\n%s", err, q.Report.ObjectSQLV1.SQL)
 		}

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"time"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	sdk "github.com/domainry/domainry-report-sdk"
 	model "github.com/domainry/domainry-report-sdk/model"
 	"github.com/domainry/domainry-report-sdk/modulehost"
@@ -87,7 +88,7 @@ func (s *QueryService) AuthorizeAnalysisResultRead(ctx context.Context, in model
 
 func (s *QueryService) analysisResultReadProof(result model.AnalysisResult, state analysisState) string {
 	result.Source.ReadProof = ""
-	plans := make([]model.ReportObjectSQLPlan, 0, len(state.queries))
+	plans := make([]querymodel.Plan, 0, len(state.queries))
 	for _, query := range state.queries {
 		plans = append(plans, query.Plan)
 	}

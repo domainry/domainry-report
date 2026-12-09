@@ -7,13 +7,14 @@ import (
 	"regexp"
 	"strings"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	model "github.com/domainry/domainry-report-sdk/model"
 )
 
 type predicateBuilder struct {
 	compiler     *compiler
 	parameters   map[string]any
-	declarations []model.ReportObjectSQLParameter
+	declarations []querymodel.Parameter
 }
 
 var scalarNumber = regexp.MustCompile(`^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]{1,3})?$`)
@@ -141,6 +142,6 @@ func (p *predicateBuilder) parameter(kind string, value any) (string, error) {
 	}
 	name := fmt.Sprintf("p%d", len(p.parameters))
 	p.parameters[name] = value
-	p.declarations = append(p.declarations, model.ReportObjectSQLParameter{Key: name, Type: parameterType, Required: true})
+	p.declarations = append(p.declarations, querymodel.Parameter{Key: name, Type: parameterType, Required: true})
 	return ":" + name, nil
 }

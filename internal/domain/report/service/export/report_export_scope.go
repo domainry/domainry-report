@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/domainry/domainry-foundation/apperror"
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	reportmodel "github.com/domainry/domainry-report-sdk/model"
 	reportobjectsql "github.com/domainry/domainry-report/internal/domain/report/service/objectsql"
 )
@@ -20,7 +21,7 @@ type Authorization interface {
 // NormalizeScope binds only declared object_sql_v1 parameters and result
 // columns. A request can narrow a published definition but cannot introduce
 // SQL, source objects, fields, filters, or joins.
-func NormalizeScope(ctx context.Context, report reportmodel.ReportSchema, plan reportmodel.ReportObjectSQLPlan, objectKey string, control reportmodel.ReportExportControlSchema, request reportmodel.ReportExportScopeRequest, authorization Authorization) (reportmodel.ReportExportScopeRequest, reportmodel.ReportSchema, map[string]bool, error) {
+func NormalizeScope(ctx context.Context, report reportmodel.ReportSchema, plan querymodel.Plan, objectKey string, control reportmodel.ReportExportControlSchema, request reportmodel.ReportExportScopeRequest, authorization Authorization) (reportmodel.ReportExportScopeRequest, reportmodel.ReportSchema, map[string]bool, error) {
 	scope := request
 	scope.Purpose = strings.TrimSpace(scope.Purpose)
 	if scope.Purpose == "" || len(scope.Purpose) > 512 || report.ObjectSQLV1 == nil {
@@ -73,7 +74,7 @@ func NormalizeScope(ctx context.Context, report reportmodel.ReportSchema, plan r
 	return scope, report, map[string]bool{}, nil
 }
 
-func ValidateFieldAccess(ctx context.Context, plan reportmodel.ReportObjectSQLPlan, authorization Authorization) error {
+func ValidateFieldAccess(ctx context.Context, plan querymodel.Plan, authorization Authorization) error {
 	if authorization == nil {
 		return &apperror.AppError{Kind: apperror.KindInternal, Code: "backend.report.export_authorizer_unavailable"}
 	}

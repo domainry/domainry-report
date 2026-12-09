@@ -14,11 +14,12 @@ import (
 	"time"
 
 	"github.com/domainry/domainry-foundation/apperror"
+	querymodel "github.com/domainry/domainry-query-sdk/model"
+	queryengine "github.com/domainry/domainry-query-sdk/query"
 	reportsdk "github.com/domainry/domainry-report-sdk"
 	reportmodel "github.com/domainry/domainry-report-sdk/model"
 	"github.com/domainry/domainry-report-sdk/modulehost"
 	reportpersistence "github.com/domainry/domainry-report-sdk/persistence"
-	reportquery "github.com/domainry/domainry-report-sdk/query"
 	reportobjectsql "github.com/domainry/domainry-report/internal/domain/report/service/objectsql"
 )
 
@@ -250,11 +251,11 @@ func (s *QueryService) execute(ctx context.Context, report reportmodel.ReportSch
 }
 
 func (s *QueryService) executeObjectSQL(ctx context.Context, report reportmodel.ReportSchema, parameters map[string]any, subject reportmodel.ReportSubject) (reportmodel.ReportSummary, error) {
-	summary, _, err := s.executeObjectSQLPage(ctx, report, parameters, subject, "", 0, 0)
+	summary, _, err := s.executeObjectSQLPage(ctx, report, parameters, subject, "", 0)
 	return summary, err
 }
 
-func (s *QueryService) executeObjectSQLPage(ctx context.Context, report reportmodel.ReportSchema, parameters map[string]any, subject reportmodel.ReportSubject, pageCursor string, pagePosition, pageSize int) (reportmodel.ReportSummary, reportmodel.ReportObjectSQLExecutionResult, error) {
+func (s *QueryService) executeObjectSQLPage(ctx context.Context, report reportmodel.ReportSchema, parameters map[string]any, subject reportmodel.ReportSubject, pageCursor string, pageSize int) (reportmodel.ReportSummary, reportmodel.ReportObjectSQLExecutionResult, error) {
 	if s.objectSQL == nil || report.ObjectSQLV1 == nil {
 		return reportmodel.ReportSummary{}, reportmodel.ReportObjectSQLExecutionResult{}, reportError(reportErrorInternal, "backend.report.object_sql_execution_unavailable", nil)
 	}
@@ -270,7 +271,7 @@ func (s *QueryService) executeObjectSQLPage(ctx context.Context, report reportmo
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	result, err := s.objectSQL.ExecuteReportObjectSQL(ctx, reportmodel.ReportObjectSQLExecutionRequest{Report: report, Plan: plan, Parameters: normalized, Subject: subject, Timeout: timeout, PageCursor: pageCursor, PagePosition: pagePosition, PageSize: pageSize})
+	result, err := s.objectSQL.ExecuteReportObjectSQL(ctx, reportmodel.ReportObjectSQLExecutionRequest{Report: report, Plan: plan, Parameters: normalized, Subject: subject, Timeout: timeout, PageCursor: pageCursor, PageSize: pageSize})
 	if err != nil {
 		return reportmodel.ReportSummary{}, reportmodel.ReportObjectSQLExecutionResult{}, normalizeHostError(err, "backend.report.object_sql_query_failed")
 	}
@@ -296,43 +297,43 @@ func (s *QueryService) executeObjectSQLPage(ctx context.Context, report reportmo
 		}
 		rows = append(rows, row)
 	}
-	return reportmodel.ReportSummary{Key: report.Key, Name: report.Name, Rows: rows, RowCount: len(rows), SourceRowCount: -1, ExecutionMode: "object_sql_v1", ResultSchema: append([]reportmodel.ReportResultColumnSchema(nil), plan.ResultSchema...)}, result, nil
+	return reportmodel.ReportSummary{Key: report.Key, Name: report.Name, Rows: rows, RowCount: len(rows), SourceRowCount: -1, ExecutionMode: "object_sql_v1", ResultSchema: append([]querymodel.ResultColumn(nil), plan.ResultSchema...)}, result, nil
 }
 
-func (s *QueryService) compileAuthorizedObjectSQL(ctx context.Context, report reportmodel.ReportSchema, subject reportmodel.ReportSubject) (reportmodel.ReportObjectSQLPlan, error) {
+func (s *QueryService) compileAuthorizedObjectSQL(ctx context.Context, report reportmodel.ReportSchema, subject reportmodel.ReportSubject) (querymodel.Plan, error) {
 	if s == nil || s.objectSQL == nil || report.ObjectSQLV1 == nil {
-		return reportmodel.ReportObjectSQLPlan{}, reportError(reportErrorInternal, "backend.report.object_sql_execution_unavailable", nil)
+		return querymodel.Plan{}, reportError(reportErrorInternal, "backend.report.object_sql_execution_unavailable", nil)
 	}
 	sources, err := s.objectSQL.ResolveReportObjectSQLSources(ctx, report, subject)
 	if err != nil {
-		return reportmodel.ReportObjectSQLPlan{}, normalizeHostError(err, "backend.report.object_sql_source_resolution_failed")
+		return querymodel.Plan{}, normalizeHostError(err, "backend.report.object_sql_source_resolution_failed")
 	}
-	objects := make(map[string]reportquery.Object, len(sources))
+	objects := make(map[string]queryengine.Object, len(sources))
 	for key, source := range sources {
 		objects[key] = reportEngineObject(source)
 	}
 	plan, err := reportobjectsql.CompileReportObjectSQL(*report.ObjectSQLV1, objects)
 	if err != nil {
-		return reportmodel.ReportObjectSQLPlan{}, objectSQLApplicationError(err)
+		return querymodel.Plan{}, objectSQLApplicationError(err)
 	}
 	if reportmodel.ReportCrossTenantAggregate(report) && !reportobjectsql.SafeCrossTenantAggregatePlan(plan) {
-		return reportmodel.ReportObjectSQLPlan{}, reportError(reportErrorForbidden, "backend.report.cross_tenant_raw_projection_forbidden", nil)
+		return querymodel.Plan{}, reportError(reportErrorForbidden, "backend.report.cross_tenant_raw_projection_forbidden", nil)
 	}
 	if err := s.objectSQL.AuthorizeReportObjectSQLPlan(ctx, report, plan, subject); err != nil {
-		return reportmodel.ReportObjectSQLPlan{}, normalizeHostError(err, "backend.report.object_sql_field_authorization_failed")
+		return querymodel.Plan{}, normalizeHostError(err, "backend.report.object_sql_field_authorization_failed")
 	}
 	return plan, nil
 }
 
-func reportEngineObject(source reportmodel.ReportSourceObject) reportquery.Object {
-	fields := make([]reportquery.Field, 0, len(source.Fields))
+func reportEngineObject(source reportmodel.ReportSourceObject) queryengine.Object {
+	fields := make([]queryengine.Field, 0, len(source.Fields))
 	for _, field := range source.Fields {
-		fields = append(fields, reportquery.Field{
+		fields = append(fields, queryengine.Field{
 			Key: field.Key, Type: field.Type, Precision: field.Precision, Scale: field.Scale,
 			Unique: field.Unique, RelationTarget: field.RelationTarget, RelationCardinality: field.RelationCardinality,
 		})
 	}
-	return reportquery.Object{Key: source.Key, Fields: fields}
+	return queryengine.Object{Key: source.Key, Fields: fields}
 }
 
 func (s *QueryService) readSnapshot(ctx context.Context, report reportmodel.ReportSchema, subject reportmodel.ReportSubject) (reportmodel.ReportSummary, error) {
@@ -446,7 +447,7 @@ func (s *QueryService) executeStableObjectSQLPage(ctx context.Context, report re
 		if continued && cursor.SourceVersionHash != beforeHash {
 			return reportmodel.ReportSummary{}, reportError(reportErrorConflict, "backend.report.cursor_stale", nil)
 		}
-		summary, execution, err := s.executeObjectSQLPage(ctx, report, parameters, subject, cursor.ExecutionCursor, cursor.Position, pageSize)
+		summary, execution, err := s.executeObjectSQLPage(ctx, report, parameters, subject, cursor.ExecutionCursor, pageSize)
 		if err != nil {
 			return reportmodel.ReportSummary{}, err
 		}
@@ -659,7 +660,7 @@ func normalizeHostError(err error, code string) error {
 }
 
 func objectSQLApplicationError(err error) error {
-	var planErr *reportmodel.ReportObjectSQLPlanError
+	var planErr *querymodel.PlanError
 	if errors.As(err, &planErr) {
 		return &reportsdk.Error{Class: reportsdk.ErrorClassBadRequest, Code: planErr.Code, Params: planErr.Params, Cause: planErr}
 	}

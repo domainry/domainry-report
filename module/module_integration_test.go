@@ -26,6 +26,7 @@ import (
 	ormmigration "github.com/domainry/domainry-orm/migration"
 	ormquery "github.com/domainry/domainry-orm/query"
 	ormschema "github.com/domainry/domainry-orm/schema"
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	reportsdk "github.com/domainry/domainry-report-sdk"
 	reportmodel "github.com/domainry/domainry-report-sdk/model"
 	"github.com/domainry/domainry-report-sdk/modulehost"
@@ -229,7 +230,7 @@ func (h *integrationHost) ResolveReportObjectSQLSources(_ context.Context, repor
 	return map[string]reportmodel.ReportSourceObject{"sale": integrationSaleObject()}, nil
 }
 
-func (*integrationHost) AuthorizeReportObjectSQLPlan(_ context.Context, report reportmodel.ReportSchema, plan reportmodel.ReportObjectSQLPlan, subject reportmodel.ReportSubject) error {
+func (*integrationHost) AuthorizeReportObjectSQLPlan(_ context.Context, report reportmodel.ReportSchema, plan querymodel.Plan, subject reportmodel.ReportSubject) error {
 	if !subject.HasAllPermissions(report.RequiredPermissions) || len(plan.Sources) != 1 || plan.Sources[0].ObjectKey != "sale" {
 		return &reportsdk.Error{Class: reportsdk.ErrorClassForbidden, Code: "backend.permission.denied"}
 	}
@@ -596,18 +597,18 @@ func integrationDefinitions(t *testing.T) reportpersistence.DefinitionSnapshot {
 	summary := reportmodel.ReportSchema{
 		Key: "sales-summary", Name: "Sales summary", RequiredPermissions: []string{"sale.read"}, AudienceRoles: []string{"analyst"},
 		Materialization: &reportmodel.ReportMaterializationPolicy{MaximumLagSeconds: 300, ConsistencyRetries: 2},
-		ObjectSQLV1: &reportmodel.ReportObjectSQLSchema{
+		ObjectSQLV1: &querymodel.Schema{
 			SQL:           "SELECT s.region AS region, SUM(s.amount) AS total, COUNT(s.id) AS orders FROM sale AS s WHERE s.status = :status GROUP BY s.region ORDER BY s.region LIMIT 100",
-			SourceObjects: []string{"sale"}, Parameters: []reportmodel.ReportObjectSQLParameter{{Key: "status", Type: "text", Default: "paid"}},
-			ResultSchema: []reportmodel.ReportResultColumnSchema{{Key: "region", Type: "text", Kind: "dimension"}, {Key: "total", Type: "currency", Kind: "measure", Precision: 19, Scale: 2}, {Key: "orders", Type: "integer", Kind: "measure"}},
+			SourceObjects: []string{"sale"}, Parameters: []querymodel.Parameter{{Key: "status", Type: "text", Default: "paid"}},
+			ResultSchema: []querymodel.ResultColumn{{Key: "region", Type: "text", Kind: "dimension"}, {Key: "total", Type: "currency", Kind: "measure", Precision: 19, Scale: 2}, {Key: "orders", Type: "integer", Kind: "measure"}},
 		},
 	}
 	objectSQL := reportmodel.ReportSchema{
 		Key: "sales-detail", Name: "Sales detail", RequiredPermissions: []string{"sale.read"}, AudienceRoles: []string{"analyst"},
-		ObjectSQLV1: &reportmodel.ReportObjectSQLSchema{
+		ObjectSQLV1: &querymodel.Schema{
 			SQL:           "SELECT s.region AS region, s.amount AS amount FROM sale AS s WHERE s.amount >= :minimum ORDER BY s.id LIMIT 100",
-			SourceObjects: []string{"sale"}, Parameters: []reportmodel.ReportObjectSQLParameter{{Key: "minimum", Type: "decimal", Required: true}},
-			ResultSchema: []reportmodel.ReportResultColumnSchema{{Key: "region", Type: "text", Kind: "dimension"}, {Key: "amount", Type: "currency", Kind: "measure", Precision: 19, Scale: 2}},
+			SourceObjects: []string{"sale"}, Parameters: []querymodel.Parameter{{Key: "minimum", Type: "decimal", Required: true}},
+			ResultSchema: []querymodel.ResultColumn{{Key: "region", Type: "text", Kind: "dimension"}, {Key: "amount", Type: "currency", Kind: "measure", Precision: 19, Scale: 2}},
 		},
 	}
 	control := reportmodel.ReportExportControlSchema{
@@ -776,11 +777,11 @@ func TestPublicModuleFacadeRunsRealHostDatabaseReportLifecycle(t *testing.T) {
 			t.Fatalf("second Object SQL page=%#v", second)
 		}
 		_, err = application.Queries().QueryObjectSQL(t.Context(), reportmodel.ReportObjectSQLRequest{ReportKey: "sales-detail", Parameters: map[string]any{}}, full)
-		integrationAssertErrorCode(t, err, "backend.report.object_sql_parameter_required")
+		integrationAssertErrorCode(t, err, "backend.object_query.parameter_required")
 		_, err = application.Queries().QueryObjectSQL(t.Context(), reportmodel.ReportObjectSQLRequest{ReportKey: "sales-detail", Parameters: map[string]any{"minimum": false}}, full)
-		integrationAssertErrorCode(t, err, "backend.report.object_sql_parameter_type_invalid")
+		integrationAssertErrorCode(t, err, "backend.object_query.parameter_type_invalid")
 		_, err = application.Queries().QueryObjectSQL(t.Context(), reportmodel.ReportObjectSQLRequest{ReportKey: "sales-detail", Parameters: map[string]any{"minimum": "1", "injected": "value"}}, full)
-		integrationAssertErrorCode(t, err, "backend.report.object_sql_parameter_unknown")
+		integrationAssertErrorCode(t, err, "backend.object_query.parameter_unknown")
 	})
 
 	t.Run("snapshot terminal state shares the host transaction", func(t *testing.T) {

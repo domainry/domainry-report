@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	model "github.com/domainry/domainry-report-sdk/model"
 	"github.com/domainry/domainry-report-sdk/modulehost"
 )
@@ -33,14 +34,14 @@ func (s *QueryService) AuthorizeAnalysisResult(ctx context.Context, request mode
 }
 
 func (s analysisState) fingerprint() string {
-	plans := make([]model.ReportObjectSQLPlan, 0, len(s.queries))
+	plans := make([]querymodel.Plan, 0, len(s.queries))
 	for _, query := range s.queries {
 		plans = append(plans, query.Plan)
 	}
 	return canonicalHash(struct {
 		Dataset  model.AnalysisDataset
 		Spec     model.AnalysisRequest
-		Plans    []model.ReportObjectSQLPlan
+		Plans    []querymodel.Plan
 		Versions []model.ReportSnapshotSourceVersion
 		Scope    string
 		Table    *modulehost.AnalysisTableVersion `json:",omitempty"`

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	reportsdk "github.com/domainry/domainry-report-sdk"
 	model "github.com/domainry/domainry-report-sdk/model"
 )
@@ -37,7 +38,7 @@ func (e *analysisExecutor) ResolveReportObjectSQLSources(ctx context.Context, r 
 	}
 	return out, err
 }
-func (e *analysisExecutor) AuthorizeReportObjectSQLPlan(ctx context.Context, r model.ReportSchema, p model.ReportObjectSQLPlan, s model.ReportSubject) error {
+func (e *analysisExecutor) AuthorizeReportObjectSQLPlan(ctx context.Context, r model.ReportSchema, p querymodel.Plan, s model.ReportSubject) error {
 	if e.denied {
 		return reportError(reportErrorForbidden, "test.field_denied", nil)
 	}

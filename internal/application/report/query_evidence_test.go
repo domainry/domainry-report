@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	reportsdk "github.com/domainry/domainry-report-sdk"
 	reportmodel "github.com/domainry/domainry-report-sdk/model"
 )
@@ -21,7 +22,7 @@ type evidenceExecutor struct {
 	empty    bool
 }
 
-func (e *evidenceExecutor) AuthorizeReportObjectSQLPlan(ctx context.Context, r reportmodel.ReportSchema, p reportmodel.ReportObjectSQLPlan, s reportmodel.ReportSubject) error {
+func (e *evidenceExecutor) AuthorizeReportObjectSQLPlan(ctx context.Context, r reportmodel.ReportSchema, p querymodel.Plan, s reportmodel.ReportSubject) error {
 	if e.deny[r.Key] {
 		return reportError(reportErrorForbidden, "test.field_denied", nil)
 	}
@@ -177,7 +178,7 @@ func TestGovernedQueryDeclaredParametersKeepPrecisionAndDefaults(t *testing.T) {
 	s, e, _, a := evidenceFixture()
 	r := applicationTestReport(false)
 	r.ObjectSQLV1.SQL = "SELECT e.category AS category, COUNT(e.id) AS count FROM event e GROUP BY e.category HAVING COUNT(e.id) >= :minimum ORDER BY e.category LIMIT 100"
-	r.ObjectSQLV1.Parameters = []reportmodel.ReportObjectSQLParameter{{Key: "minimum", Type: "integer", Default: int64(9007199254740993)}}
+	r.ObjectSQLV1.Parameters = []querymodel.Parameter{{Key: "minimum", Type: "integer", Default: int64(9007199254740993)}}
 	s.definitions = applicationTestDefinitions{reports: []reportmodel.ReportSchema{r}}
 	catalog, err := s.Catalog(t.Context(), reportmodel.ReportCatalogRequest{ReportKey: "sales"}, a)
 	if err != nil || len(catalog.Reports) != 1 || catalog.Reports[0].Parameters[0].Default != json.Number("9007199254740993") {

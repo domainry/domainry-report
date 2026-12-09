@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	reportmodel "github.com/domainry/domainry-report-sdk/model"
 )
 
@@ -21,13 +22,13 @@ func (*objectSQLExportAuthorizationStub) AuthorizeReportExportField(context.Cont
 }
 
 func TestNormalizeObjectSQLExportScope(t *testing.T) {
-	report := reportmodel.ReportSchema{Key: "orders", ObjectSQLV1: &reportmodel.ReportObjectSQLSchema{
+	report := reportmodel.ReportSchema{Key: "orders", ObjectSQLV1: &querymodel.Schema{
 		SQL:           "SELECT o.status AS status FROM orders o ORDER BY o.status LIMIT 100",
 		SourceObjects: []string{"orders"},
-		Parameters:    []reportmodel.ReportObjectSQLParameter{{Key: "status", Type: "text", Required: true}},
-		ResultSchema:  []reportmodel.ReportResultColumnSchema{{Key: "status", Type: "text", Kind: "dimension"}},
+		Parameters:    []querymodel.Parameter{{Key: "status", Type: "text", Required: true}},
+		ResultSchema:  []querymodel.ResultColumn{{Key: "status", Type: "text", Kind: "dimension"}},
 	}}
-	plan := reportmodel.ReportObjectSQLPlan{Sources: []reportmodel.ReportObjectSQLSource{{ObjectKey: "orders"}}, ResultSchema: report.ObjectSQLV1.ResultSchema}
+	plan := querymodel.Plan{Sources: []querymodel.Source{{ObjectKey: "orders"}}, ResultSchema: report.ObjectSQLV1.ResultSchema}
 	authorization := &objectSQLExportAuthorizationStub{}
 	scope, _, _, err := NormalizeScope(t.Context(), report, plan, "orders", reportmodel.ReportExportControlSchema{SourceObjects: []string{"orders"}}, reportmodel.ReportExportScopeRequest{
 		Parameters: map[string]any{"status": "paid"}, Purpose: " audit ",
@@ -44,11 +45,11 @@ func TestNormalizeObjectSQLExportScope(t *testing.T) {
 }
 
 func TestNormalizeObjectSQLExportScopeRejectsUndeclaredSourceAndColumn(t *testing.T) {
-	report := reportmodel.ReportSchema{Key: "orders", ObjectSQLV1: &reportmodel.ReportObjectSQLSchema{
+	report := reportmodel.ReportSchema{Key: "orders", ObjectSQLV1: &querymodel.Schema{
 		SQL:           "SELECT o.status AS status FROM orders o ORDER BY o.status LIMIT 100",
-		SourceObjects: []string{"orders"}, ResultSchema: []reportmodel.ReportResultColumnSchema{{Key: "status", Type: "text", Kind: "dimension"}},
+		SourceObjects: []string{"orders"}, ResultSchema: []querymodel.ResultColumn{{Key: "status", Type: "text", Kind: "dimension"}},
 	}}
-	plan := reportmodel.ReportObjectSQLPlan{Sources: []reportmodel.ReportObjectSQLSource{{ObjectKey: "orders"}}, ResultSchema: report.ObjectSQLV1.ResultSchema}
+	plan := querymodel.Plan{Sources: []querymodel.Source{{ObjectKey: "orders"}}, ResultSchema: report.ObjectSQLV1.ResultSchema}
 	authorization := &objectSQLExportAuthorizationStub{}
 	if _, _, _, err := NormalizeScope(t.Context(), report, plan, "orders", reportmodel.ReportExportControlSchema{}, reportmodel.ReportExportScopeRequest{Purpose: "audit"}, authorization); err == nil {
 		t.Fatal("undeclared source accepted")
@@ -59,12 +60,12 @@ func TestNormalizeObjectSQLExportScopeRejectsUndeclaredSourceAndColumn(t *testin
 }
 
 func TestNormalizeObjectSQLExportScopeUsesCanonicalPlanWhenAuthoredCopiesAreAbsent(t *testing.T) {
-	report := reportmodel.ReportSchema{Key: "orders", ObjectSQLV1: &reportmodel.ReportObjectSQLSchema{
+	report := reportmodel.ReportSchema{Key: "orders", ObjectSQLV1: &querymodel.Schema{
 		SQL: "SELECT o.status AS status FROM orders o ORDER BY o.status LIMIT 100",
 	}}
-	plan := reportmodel.ReportObjectSQLPlan{
-		Sources:      []reportmodel.ReportObjectSQLSource{{ObjectKey: "orders", Fields: []string{"status"}}},
-		ResultSchema: []reportmodel.ReportResultColumnSchema{{Key: "status", Type: "text", Kind: "dimension"}},
+	plan := querymodel.Plan{
+		Sources:      []querymodel.Source{{ObjectKey: "orders", Fields: []string{"status"}}},
+		ResultSchema: []querymodel.ResultColumn{{Key: "status", Type: "text", Kind: "dimension"}},
 	}
 	authorization := &objectSQLExportAuthorizationStub{}
 	scope, _, _, err := NormalizeScope(t.Context(), report, plan, "orders", reportmodel.ReportExportControlSchema{SourceObjects: []string{"orders"}}, reportmodel.ReportExportScopeRequest{Purpose: "audit"}, authorization)

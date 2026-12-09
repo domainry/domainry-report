@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	reportsdk "github.com/domainry/domainry-report-sdk"
 	reportmodel "github.com/domainry/domainry-report-sdk/model"
 	reportobjectsql "github.com/domainry/domainry-report/internal/domain/report/service/objectsql"
@@ -17,7 +18,7 @@ import (
 type queryEvidenceState struct {
 	report    reportmodel.ReportSchema
 	subject   reportmodel.ReportSubject
-	plan      reportmodel.ReportObjectSQLPlan
+	plan      querymodel.Plan
 	version   string
 	readScope string
 }

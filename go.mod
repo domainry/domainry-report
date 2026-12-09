@@ -8,8 +8,9 @@ require (
 	github.com/domainry/domainry-metadata-sdk v0.1.22
 	github.com/domainry/domainry-monitoring-sdk v0.2.9
 	github.com/domainry/domainry-notification-sdk v0.1.29
-	github.com/domainry/domainry-orm v0.1.36
-	github.com/domainry/domainry-report-sdk v0.1.33
+	github.com/domainry/domainry-orm v0.1.38
+	github.com/domainry/domainry-query-sdk v0.1.0
+	github.com/domainry/domainry-report-sdk v0.1.34
 	github.com/shopspring/decimal v1.4.0
 	go.opentelemetry.io/otel v1.45.0
 	go.opentelemetry.io/otel/sdk v1.45.0

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	reportsdk "github.com/domainry/domainry-report-sdk"
 	reportmodel "github.com/domainry/domainry-report-sdk/model"
 )
@@ -94,7 +95,7 @@ func (s *QueryService) Catalog(ctx context.Context, request reportmodel.ReportCa
 		}
 		// Deep-copy defaults as well: the catalog must not hand consumers a
 		// mutable reference into the owner's published definition projection.
-		parameters := make([]reportmodel.ReportObjectSQLParameter, len(report.ObjectSQLV1.Parameters))
+		parameters := make([]querymodel.Parameter, len(report.ObjectSQLV1.Parameters))
 		content, err := json.Marshal(report.ObjectSQLV1.Parameters)
 		if err != nil {
 			return reportmodel.ReportCatalog{}, reportError(reportErrorInternal, "backend.report.definition_invalid", err)
@@ -105,11 +106,11 @@ func (s *QueryService) Catalog(ctx context.Context, request reportmodel.ReportCa
 			return reportmodel.ReportCatalog{}, reportError(reportErrorInternal, "backend.report.definition_invalid", err)
 		}
 		if parameters == nil {
-			parameters = []reportmodel.ReportObjectSQLParameter{}
+			parameters = []querymodel.Parameter{}
 		}
 		out.Reports = append(out.Reports, reportmodel.ReportCatalogEntry{
 			Key: report.Key, Name: report.Name, DefinitionVersion: canonicalHash(report),
-			Parameters: parameters, ResultSchema: append([]reportmodel.ReportResultColumnSchema{}, plan.ResultSchema...), RowLimit: plan.Limit,
+			Parameters: parameters, ResultSchema: append([]querymodel.ResultColumn{}, plan.ResultSchema...), RowLimit: plan.Limit,
 		})
 	}
 	out.ReadProof = s.catalogReadProof(request, out, reports, subject)

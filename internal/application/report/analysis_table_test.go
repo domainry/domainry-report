@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	querymodel "github.com/domainry/domainry-query-sdk/model"
 	reportsdk "github.com/domainry/domainry-report-sdk"
 	model "github.com/domainry/domainry-report-sdk/model"
 	"github.com/domainry/domainry-report-sdk/modulehost"
@@ -203,14 +204,14 @@ func TestAnalysisObjectProofFingerprintRemainsCompatible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plans := []model.ReportObjectSQLPlan{}
+	plans := []querymodel.Plan{}
 	for _, q := range state.queries {
 		plans = append(plans, q.Plan)
 	}
 	before := canonicalHash(struct {
 		Dataset  model.AnalysisDataset
 		Spec     model.AnalysisRequest
-		Plans    []model.ReportObjectSQLPlan
+		Plans    []querymodel.Plan
 		Versions []model.ReportSnapshotSourceVersion
 		Scope    string
 	}{state.plan.Dataset, state.plan.Spec, plans, state.versions, reportSnapshotAccessScopeHash(state.subject, []string{state.plan.Dataset.Key + ".read"})})

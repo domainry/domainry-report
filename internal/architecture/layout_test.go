@@ -97,7 +97,8 @@ func TestAnalysisDomainHasNoTransportStorageOrOtherOwnerDependency(t *testing.T)
 			if err != nil {
 				return err
 			}
-			if name == "database/sql" || name == "net/http" || name == "os" || name == "io" || name == "archive/zip" || name == "encoding/csv" || strings.HasPrefix(name, "github.com/") && name != "github.com/domainry/domainry-report-sdk/model" {
+			allowedModel := name == "github.com/domainry/domainry-report-sdk/model" || name == "github.com/domainry/domainry-query-sdk/model"
+			if name == "database/sql" || name == "net/http" || name == "os" || name == "io" || name == "archive/zip" || name == "encoding/csv" || strings.HasPrefix(name, "github.com/") && !allowedModel {
 				t.Errorf("analysis domain crossed its pure structured-data boundary: %s -> %s", path, name)
 			}
 		}
@@ -150,12 +151,15 @@ func TestPublicModuleIsThinFacade(t *testing.T) {
 	}
 }
 
-func TestModuleUsesTaggedDependencies(t *testing.T) {
+func TestModuleUsesOnlyPublishedDependencies(t *testing.T) {
 	content, err := os.ReadFile("../../go.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(content), "replace ") || strings.Contains(string(content), "../domainry-") {
-		t.Fatal("Report must consume released module tags, not local directory replacements")
+	for _, line := range strings.Split(string(content), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 0 && fields[0] == "replace" {
+			t.Fatalf("published Report module must not use source checkout dependency: %s", line)
+		}
 	}
 }
